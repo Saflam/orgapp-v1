@@ -116,6 +116,29 @@ class Member extends Model
         ]);
     }
 
+    /**
+     * Relationships where this member is the second endpoint.
+     * This is important because imported reciprocal legacy rows are stored once.
+     */
+    public function relatedFromMembers(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Member::class,
+            'member_relationships',
+            'related_member_id',
+            'member_id'
+        )->withPivot([
+            'relationship_type',
+            'started_at',
+            'ended_at',
+        ]);
+    }
+
+    public function incomingRelationships(): HasMany
+    {
+        return $this->hasMany(MemberRelationship::class, 'related_member_id');
+    }
+
     public function getFullNameAttribute(): string
     {
         return (string) $this->user?->name;

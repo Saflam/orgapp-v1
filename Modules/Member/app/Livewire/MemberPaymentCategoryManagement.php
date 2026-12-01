@@ -52,15 +52,17 @@ class MemberPaymentCategoryManagement extends Component
     public string $successMessage = '';
 
     public function mount(
-        ?Organization $organization = null,
         CurrentOrganization $currentOrganization,
         AuthorizationService $authorization,
     ): void {
+        /*
         $this->organization = ($organization instanceof Organization
             && $organization->exists
             && $organization->id !== null)
                 ? $organization
                 : $currentOrganization->get();
+        */
+        $this->organization = $currentOrganization->get();
 
         abort_unless($this->organization instanceof Organization && $this->organization->exists, 404);
         $this->currency = strtoupper($this->organization->currency ?: 'INR');

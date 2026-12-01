@@ -50,13 +50,15 @@ class MembershipApplicationManagement extends Component
     ];
 
     public function mount(
-        ?Organization $organization = null,
         CurrentOrganization $currentOrganization,
         AuthorizationService $authorization,
     ): void {
+        /*
         $this->organization = ($organization instanceof Organization && $organization->exists)
             ? $organization
             : $currentOrganization->get();
+        */
+        $this->organization = $currentOrganization->get();
 
         abort_unless($this->organization instanceof Organization && $this->organization->exists, 404);
         $this->ensureCan('membership.application.view', $authorization);

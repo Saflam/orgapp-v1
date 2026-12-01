@@ -23,17 +23,20 @@ class MembershipTypeManagement extends Component
     public string $successMessage = '';
 
     public function mount(
-        ?Organization $organization = null,
         CurrentOrganization $currentOrganization,
         AuthorizationService $authorization,
     ): void {
         // Livewire may supply an empty Organization model when this tenant
         // route has no {organization} parameter. Prefer it only when it is persisted.
+        /*
         $this->organization = ($organization instanceof Organization
             && $organization->exists
             && $organization->id !== null)
                 ? $organization
                 : $currentOrganization->get();
+
+        */
+        $this->organization = $currentOrganization->get();
         $this->ensureCanManage($authorization);
     }
 

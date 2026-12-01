@@ -20,11 +20,12 @@ class DatabaseSeeder extends Seeder
             CoreDatabaseSeeder::class,
         ]);
 
-        // User::factory(10)->create();
-
-        User::firstOrCreate(
+       User::firstOrCreate(
             ['email' => 'safeeraslamc@gmail.com'],
-            ['name' => 'Safeer Aslam'],
+            [
+                'name' => 'Safeer Aslam',
+                'is_system_admin' => true,
+            ],
         );
     }
 }

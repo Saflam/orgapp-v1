@@ -3,10 +3,12 @@
 namespace Modules\Core\Livewire\Organizations;
 
 use App\Support\Organization\CurrentOrganization;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Core\Data\AuthorizationContext;
+use Modules\Core\Events\UnitChanged;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Unit;
 use Modules\Core\Services\AuthorizationService;
@@ -73,12 +75,36 @@ class UnitManagement extends Component
             }
         }
 
-        $unit->fill([
-            'organization_id' => $this->organization->id,
-            'name' => trim($validated['name']),
-            'parent_id' => $validated['parent_id'] ?? null,
-            'is_active' => (bool) $validated['is_active'],
-        ])->save();
+        $isCreating = ! $unit->exists;
+        $original = [
+            'name' => $unit->name,
+            'code' => $unit->code,
+            'parent_id' => $unit->parent_id,
+            'is_active' => (bool) $unit->is_active,
+        ];
+
+        DB::transaction(function () use ($unit, $validated, $isCreating, $original): void {
+            $unit->fill([
+                'organization_id' => $this->organization->id,
+                'name' => trim($validated['name']),
+                'parent_id' => $validated['parent_id'] ?? null,
+                'is_active' => (bool) $validated['is_active'],
+            ])->save();
+
+            $hasRelevantChanges = $isCreating
+                || $original['name'] !== $unit->name
+                || $original['code'] !== $unit->code
+                || $original['parent_id'] != $unit->parent_id
+                || $original['is_active'] !== (bool) $unit->is_active;
+
+            if ($hasRelevantChanges) {
+                event(new UnitChanged(
+                    unit: $unit,
+                    operation: $isCreating ? 'created' : 'updated',
+                    originSystem: 'saflivo',
+                ));
+            }
+        });
 
         $this->resetForm();
         $this->successMessage = 'Unit saved successfully.';
@@ -101,7 +127,17 @@ class UnitManagement extends Component
     {
         $this->ensureCanManage($authorization);
         $unit = Unit::query()->where('organization_id', $this->organization->id)->findOrFail($unitId);
-        $unit->update(['is_active' => ! $unit->is_active]);
+
+        DB::transaction(function () use ($unit): void {
+            $unit->update(['is_active' => ! $unit->is_active]);
+
+            event(new UnitChanged(
+                unit: $unit,
+                operation: $unit->is_active ? 'activated' : 'deactivated',
+                originSystem: 'saflivo',
+            ));
+        });
+
         $this->successMessage = $unit->is_active ? 'Unit activated.' : 'Unit deactivated.';
     }
 

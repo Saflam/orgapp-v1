@@ -29,7 +29,7 @@ class MemberDependantIdentification extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('identification-documents')
-            ->useDisk(config('media-library.disk_name'));
+            ->useDisk('local'); // Identification documents contain sensitive personal information.
     }
 
     public function dependant(): BelongsTo
