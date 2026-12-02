@@ -12,6 +12,7 @@ use Modules\DataMigration\Console\Commands\ImportLegacyUnits;
 use Modules\DataMigration\Console\Commands\ProcessUnitSyncOutbox;
 use Modules\DataMigration\Listeners\RecordUnitChangeInOutbox;
 use Nwidart\Modules\Support\ModuleServiceProvider;
+use Modules\DataMigration\Console\Commands\RestoreMissingMemberAvatars;
 
 class DataMigrationServiceProvider extends ModuleServiceProvider
 {
@@ -25,6 +26,7 @@ class DataMigrationServiceProvider extends ModuleServiceProvider
         ImportLegacyMemberMedia::class,
         ImportLegacyDependantsAndRelationships::class,
         ProcessUnitSyncOutbox::class,
+        RestoreMissingMemberAvatars::class,
     ];
 
     public function register(): void
