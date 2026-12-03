@@ -38,6 +38,7 @@ class User extends Authenticatable implements HasMedia
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_system_admin' => 'boolean',
+            'profile_photo_updated_at' => 'datetime',
         ];
     }
 

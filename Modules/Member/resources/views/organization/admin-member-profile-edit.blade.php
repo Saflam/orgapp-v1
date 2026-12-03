@@ -16,22 +16,24 @@
         'phone' => $contact->phone_e164, 'country_iso2' => $contact->country_iso2 ?: 'IN',
         'extension' => $contact->extension, 'is_primary' => $contact->is_primary, 'notes' => $contact->notes,
     ])->toArray() ?? []);
-    $countries = ['IN'=>'India','US'=>'United States','GB'=>'United Kingdom','AE'=>'United Arab Emirates','SA'=>'Saudi Arabia','QA'=>'Qatar','OM'=>'Oman','KW'=>'Kuwait','BH'=>'Bahrain','SG'=>'Singapore','MY'=>'Malaysia','LK'=>'Sri Lanka','BD'=>'Bangladesh','NP'=>'Nepal','PK'=>'Pakistan','AU'=>'Australia','CA'=>'Canada','DE'=>'Germany','FR'=>'France','ZA'=>'South Africa'];
-    $callingCodes = ['IN'=>'91','US'=>'1','GB'=>'44','AE'=>'971','SA'=>'966','QA'=>'974','OM'=>'968','KW'=>'965','BH'=>'973','SG'=>'65','MY'=>'60','LK'=>'94','BD'=>'880','NP'=>'977','PK'=>'92','AU'=>'61','CA'=>'1','DE'=>'49','FR'=>'33','ZA'=>'27'];
     $nationalNumber = static function ($number, $iso) use ($callingCodes): string {
         $number = trim((string) $number);
-        $callingCode = (string) ($callingCodes[strtoupper((string) $iso)] ?? '');
-        if ($number !== '' && str_starts_with($number, '+') && $callingCode !== '') {
-            $digits = preg_replace('/\\D+/', '', $number);
-            if (str_starts_with($digits, $callingCode)) {
-                return substr($digits, strlen($callingCode));
+        if ($number === '') return '';
+        if (str_starts_with($number, '+')) {
+            try {
+                $parsed = \libphonenumber\PhoneNumberUtil::getInstance()->parse($number, null);
+                return (string) $parsed->getNationalNumber();
+            } catch (\Throwable) {
+                return preg_replace('/^\+?[0-9]{1,3}[ .()-]*/', '', $number);
             }
         }
-
+        $callingCode = (string) ($callingCodes[strtoupper((string) $iso)] ?? '');
+        $digits = preg_replace('/\D+/', '', $number);
+        if ($callingCode !== '' && str_starts_with($digits, $callingCode) && strlen($digits) > strlen($callingCode)) {
+            return substr($digits, strlen($callingCode));
+        }
         return $number;
     };
-    $phoneCountry = old('phone_country_iso2', $user?->phoneNumbers?->firstWhere('is_primary', true)?->country_iso2 ?: 'IN');
-    $whatsappCountry = old('whatsapp_country_iso2', $phoneCountry);
 @endphp
 <div class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
     <div>
@@ -50,7 +52,7 @@
         </div>
     @endif
 
-    <form method="POST" enctype="multipart/form-data" action="{{ route('member.profile.update', $memberRecord->id) }}" class="space-y-6">
+    <form method="POST" autocomplete="off" enctype="multipart/form-data" action="{{ route('member.profile.update', $memberRecord->id) }}" class="space-y-6">
         @csrf
         @method('PUT')
 
@@ -283,32 +285,60 @@
             </div>
         </section>
 
-        <section class="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <style>
+    /* Keep the country selector compact even when the admin theme applies width:100% to inputs. */
+    .profile-phone-row { display:flex; align-items:stretch; gap:.625rem; width:100%; min-width:0; }
+    .profile-country-control { position:relative; flex:0 0 8.5rem; width:8.5rem; min-width:8.5rem; }
+    .profile-country-control > input { display:block; box-sizing:border-box; width:100% !important; min-width:0 !important; max-width:100% !important; height:2.75rem; padding:.625rem .75rem; border:1px solid #cbd5e1; border-radius:.5rem; background:#fff; color:#0f172a; font-size:.875rem; }
+    .profile-national-number { display:block; box-sizing:border-box; width:min(100%, 24rem) !important; min-width:12rem !important; max-width:24rem !important; height:2.75rem; flex:0 1 24rem; padding:.625rem .75rem; border:1px solid #cbd5e1; border-radius:.5rem; background:#fff; color:#0f172a; font-size:.875rem; }
+    .profile-country-menu { position:absolute; z-index:80; top:calc(100% + .25rem); left:0; width: min(20rem, 80vw); max-height:16rem; overflow-y:auto; border:1px solid #cbd5e1; border-radius:.5rem; background:#fff; box-shadow:0 10px 20px rgba(15,23,42,.14); }
+    .profile-country-option { display:flex; justify-content:space-between; gap:.75rem; width:100%; padding:.6rem .75rem; text-align:left; font-size:.875rem; color:#0f172a; }
+    .profile-country-option:hover, .profile-country-option[aria-selected="true"] { background:#f1f5f9; }
+    @media (max-width:480px) { .profile-country-control { flex-basis:7.25rem; width:7.25rem; min-width:7.25rem; } .profile-national-number { min-width:0 !important; flex:1 1 0%; } }
+</style>
+<section class="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 class="text-base font-bold text-slate-900">Contact details</h2>
             <div class="space-y-5">
                 <div>
-                    <label for="phone" class="block text-sm font-medium text-slate-700">Phone *</label>
-                    <div class="mt-1 flex gap-2">
-                        <select id="phone_country_iso2" name="phone_country_iso2" aria-label="Phone country code" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 10rem; min-width: 10rem; max-width: 10rem; flex: 0 0 10rem; box-sizing: border-box;">
-                            @foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)$phoneCountry) === $iso)>+{{ $callingCodes[$iso] ?? '' }}</option>@endforeach
+                    <label for="phone_country_picker" class="block text-sm font-medium text-slate-700">Phone *</label>
+                    <div class="profile-phone-row mt-1">
+                        <div class="profile-country-control">
+                            <input id="phone_country_picker" type="text" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other" data-country-picker="phone_country_iso2" data-placeholder="Phone country" value="{{ $phoneCountry }} (+{{ $callingCodes[$phoneCountry] ?? '' }})" placeholder="Country" aria-label="Phone country and calling code" aria-expanded="false" aria-autocomplete="list" role="combobox">
+                            <div class="profile-country-menu" role="listbox" hidden></div>
+                        </div>
+                        <select id="phone_country_iso2" name="phone_country_iso2" class="hidden" aria-hidden="true" tabindex="-1">
+                            @foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)$phoneCountry) === $iso)>{{ $iso }}</option>@endforeach
                         </select>
-                        <input id="phone" name="phone" type="tel" required maxlength="50" value="{{ $nationalNumber(old('phone', $user?->phone), $phoneCountry) }}" placeholder="Phone number" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;">
+                        <input id="phone" name="phone" type="tel" autocomplete="off" data-lpignore="true" data-form-type="other" required maxlength="50" value="{{ $nationalNumber(old('phone', $user?->phone), $phoneCountry) }}" placeholder="Phone number" class="profile-national-number">
                     </div>
                     @error('phone')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <label for="whatsapp" class="block text-sm font-medium text-slate-700">WhatsApp</label>
-                    <div class="mt-1 flex gap-2">
-                        <select id="whatsapp_country_iso2" name="whatsapp_country_iso2" aria-label="WhatsApp country code" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 10rem; min-width: 10rem; max-width: 10rem; flex: 0 0 10rem; box-sizing: border-box;">
-                            @foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)$whatsappCountry) === $iso)>+{{ $callingCodes[$iso] ?? '' }}</option>@endforeach
+                    <label for="whatsapp_country_picker" class="block text-sm font-medium text-slate-700">WhatsApp</label>
+                    <div class="profile-phone-row mt-1">
+                        <div class="profile-country-control">
+                            <input id="whatsapp_country_picker" type="text" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other" data-country-picker="whatsapp_country_iso2" value="{{ $whatsappCountry }} (+{{ $callingCodes[$whatsappCountry] ?? '' }})" placeholder="Country" aria-label="WhatsApp country and calling code" aria-expanded="false" aria-autocomplete="list" role="combobox">
+                            <div class="profile-country-menu" role="listbox" hidden></div>
+                        </div>
+                        <select id="whatsapp_country_iso2" name="whatsapp_country_iso2" class="hidden" aria-hidden="true" tabindex="-1">
+                            @foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)$whatsappCountry) === $iso)>{{ $iso }}</option>@endforeach
                         </select>
-                        <input id="whatsapp" name="whatsapp" type="tel" maxlength="50" value="{{ $nationalNumber(old('whatsapp', $details?->whatsapp), $whatsappCountry) }}" placeholder="WhatsApp number" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;">
+                        <input id="whatsapp" name="whatsapp" type="tel" autocomplete="off" data-lpignore="true" data-form-type="other" maxlength="50" value="{{ $nationalNumber(old('whatsapp', $details?->whatsapp), $whatsappCountry) }}" placeholder="WhatsApp number" class="profile-national-number">
                     </div>
                     @error('whatsapp')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
-                <div class="max-w-md">
-                    <label for="home_contact" class="block text-sm font-medium text-slate-700">Home contact</label>
-                    <input id="home_contact" name="home_contact" type="tel" maxlength="50" value="{{ old('home_contact', $details?->home_contact) }}" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <div>
+                    <label for="home_contact_country_picker" class="block text-sm font-medium text-slate-700">Home contact</label>
+                    <div class="profile-phone-row mt-1">
+                        <div class="profile-country-control">
+                            <input id="home_contact_country_picker" type="text" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-form-type="other" data-country-picker="home_contact_country_iso2" value="{{ $homeContactCountry }} (+{{ $callingCodes[$homeContactCountry] ?? '' }})" placeholder="Country" aria-label="Home contact country and calling code" aria-expanded="false" aria-autocomplete="list" role="combobox">
+                            <div class="profile-country-menu" role="listbox" hidden></div>
+                        </div>
+                        <select id="home_contact_country_iso2" name="home_contact_country_iso2" class="hidden" aria-hidden="true" tabindex="-1">
+                            @foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)$homeContactCountry) === $iso)>{{ $iso }}</option>@endforeach
+                        </select>
+                        <input id="home_contact" name="home_contact" type="tel" autocomplete="off" data-lpignore="true" data-form-type="other" maxlength="50" value="{{ $nationalNumber(old('home_contact', $details?->home_contact), $homeContactCountry) }}" placeholder="Home contact number" class="profile-national-number">
+                    </div>
                     @error('home_contact')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
@@ -373,7 +403,7 @@
                         <div class="grid gap-4 md:grid-cols-2">
                             <div><label class="block text-sm font-medium text-slate-700">Name *</label><input name="emergency_contacts[{{ $i }}][contact_name]" required maxlength="255" value="{{ $contact['contact_name'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
                             <div><label class="block text-sm font-medium text-slate-700">Relationship</label><input name="emergency_contacts[{{ $i }}][relationship]" maxlength="100" value="{{ $contact['relationship'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
-                            <div><label class="block text-sm font-medium text-slate-700">Phone *</label><div class="mt-1 flex gap-2"><select name="emergency_contacts[{{ $i }}][country_iso2]" aria-label="Emergency contact country code" required class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 10rem; min-width: 10rem; max-width: 10rem; flex: 0 0 10rem; box-sizing: border-box;">@foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)($contact['country_iso2'] ?? 'IN')) === $iso)>+{{ $callingCodes[$iso] ?? '' }}</option>@endforeach</select><input name="emergency_contacts[{{ $i }}][phone]" type="tel" required maxlength="50" value="{{ $nationalNumber($contact['phone'] ?? '', $contact['country_iso2'] ?? 'IN') }}" placeholder="Phone number" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;"></div></div>
+                            <div><label class="block text-sm font-medium text-slate-700">Phone *</label><div class="mt-1 flex gap-2"><select name="emergency_contacts[{{ $i }}][country_iso2]" aria-label="Emergency contact country code" required class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 100%; min-width: 0; max-width: none; box-sizing: border-box;">@foreach($countries as $iso=>$country)<option value="{{ $iso }}" @selected(strtoupper((string)($contact['country_iso2'] ?? 'IN')) === $iso)>+{{ $callingCodes[$iso] ?? '' }}</option>@endforeach</select><input name="emergency_contacts[{{ $i }}][phone]" type="tel" required maxlength="50" value="{{ $nationalNumber($contact['phone'] ?? '', $contact['country_iso2'] ?? 'IN') }}" placeholder="Phone number" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;"></div></div>
                             <div><label class="block text-sm font-medium text-slate-700">Extension</label><input name="emergency_contacts[{{ $i }}][extension]" maxlength="20" value="{{ $contact['extension'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
                             <div><label class="block text-sm font-medium text-slate-700">Notes</label><input name="emergency_contacts[{{ $i }}][notes]" maxlength="2000" value="{{ $contact['notes'] ?? '' }}" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
                             <label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="emergency_contacts[{{ $i }}][is_primary]" value="1" @checked(filter_var($contact['is_primary'] ?? false, FILTER_VALIDATE_BOOLEAN)) class="rounded border-slate-300"> Primary emergency contact</label>
@@ -391,9 +421,119 @@
 </div>
 <script>
 (() => {
+    // Compact country/calling-code combobox: one canonical option per ISO country.
+    const profileCountries = @json($countries);
+    const normalize = (value) => String(value ?? '').trim().toLocaleLowerCase();
+    document.querySelectorAll('[data-country-picker]').forEach((input) => {
+        const select = document.getElementById(input.dataset.countryPicker);
+        const menu = input.parentElement.querySelector('.profile-country-menu');
+        if (!select || !menu) return;
+        const regionNames = typeof Intl !== 'undefined' && Intl.DisplayNames
+            ? new Intl.DisplayNames(['en'], { type: 'region' })
+            : null;
+        const countries = Object.entries(profileCountries).map(([iso, country]) => {
+            const countryCode = String(iso).toUpperCase();
+            const suppliedName = typeof country === 'string' ? country : (country?.name ?? country?.label ?? '');
+            let fullName = suppliedName;
+            // Some country datasets provide the ISO code as the name. Resolve it to a readable name.
+            if (!fullName || fullName.toUpperCase() === countryCode) {
+                try { fullName = regionNames?.of(countryCode) || countryCode; }
+                catch (_) { fullName = countryCode; }
+            }
+            const callingCode = typeof country === 'object' && country !== null
+                ? (country.calling_code ?? country.callingCode ?? country.dial_code ?? '')
+                : '';
+            return {
+                iso: countryCode,
+                name: fullName,
+                code: String(callingCode),
+                label: `${countryCode} (+${callingCode})`,
+            };
+        }).sort((a, b) => a.name.localeCompare(b.name));
+        let activeIndex = -1;
+        const selectedCountry = () => countries.find(country => country.iso === select.value) || countries[0];
+        const displaySelected = () => {
+            const country = selectedCountry();
+            input.value = country ? country.label : '';
+            input.setCustomValidity('');
+            input.setAttribute('aria-expanded', 'false');
+            menu.hidden = true;
+            activeIndex = -1;
+        };
+        const choose = (country) => {
+            if (!country) return;
+            select.value = country.iso;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            displaySelected();
+        };
+        const render = (query = '') => {
+            const q = normalize(query).replace(/^\+/, '');
+            const matches = countries.filter(country => !q ||
+                normalize(country.name).includes(q) || normalize(country.iso).includes(q) ||
+                country.code.includes(q) || (`${country.iso} ${country.code}`).includes(q));
+            menu.replaceChildren();
+            matches.slice(0, 80).forEach((country, index) => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'profile-country-option';
+                option.role = 'option';
+                option.setAttribute('aria-selected', country.iso === select.value ? 'true' : 'false');
+                const name = document.createElement('span');
+                name.textContent = country.name;
+                const code = document.createElement('span');
+                code.className = 'shrink-0 font-medium text-slate-600';
+                code.textContent = `+${country.code}`;
+                option.append(name, code);
+                option.addEventListener('mousedown', event => event.preventDefault());
+                option.addEventListener('click', () => choose(country));
+                menu.append(option);
+            });
+            if (!matches.length) {
+                const empty = document.createElement('div');
+                empty.className = 'px-3 py-2 text-sm text-slate-500';
+                empty.textContent = 'No matching country';
+                menu.append(empty);
+            }
+            menu.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            activeIndex = -1;
+        };
+        input.addEventListener('focus', () => {
+            input.value = '';
+            render('');
+        });
+        input.addEventListener('input', () => render(input.value));
+        input.addEventListener('keydown', event => {
+            const options = [...menu.querySelectorAll('[role="option"]')];
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (menu.hidden) render(input.value);
+                const current = [...menu.querySelectorAll('[role="option"]')];
+                activeIndex = Math.max(0, Math.min(current.length - 1, activeIndex + (event.key === 'ArrowDown' ? 1 : -1)));
+                current.forEach((option, index) => option.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false'));
+                current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+            } else if (event.key === 'Enter' && !menu.hidden) {
+                event.preventDefault();
+                const current = [...menu.querySelectorAll('[role="option"]')];
+                if (activeIndex >= 0) current[activeIndex]?.click();
+                else if (current.length === 1) current[0].click();
+            } else if (event.key === 'Escape') {
+                displaySelected();
+                input.blur();
+            }
+        });
+        input.addEventListener('blur', () => {
+            window.setTimeout(() => {
+                if (!menu.contains(document.activeElement)) displaySelected();
+            }, 120);
+        });
+        displaySelected();
+    });
+
     const addressList = document.getElementById('addresses-list');
     const emergencyList = document.getElementById('emergency-list');
-    const countryOptions = @json($countries);\n    const callingCodes = @json($callingCodes);
+    const countryOptions = @json($countries);
+    const callingCodes = @json($callingCodes);
     const renumber = (list, rowSelector, prefix, numberClass) => {
         [...list.querySelectorAll(rowSelector)].forEach((row, index) => {
             row.querySelector(`.${numberClass}`).textContent = index + 1;
@@ -424,7 +564,7 @@
         const index = Math.max(-1, ...[...emergencyList.querySelectorAll('[name^="emergency_contacts["]')].map(el => Number((el.name.match(/^emergency_contacts\[(\d+)\]/)||[])[1] ?? -1))) + 1;
         const options = Object.entries(countryOptions).map(([iso,name])=>`<option value="${iso}" ${iso==='IN'?'selected':''}>+${callingCodes[iso] ?? ''}</option>`).join('');
         const row = document.createElement('div'); row.className='emergency-row rounded-xl border border-slate-200 p-4';
-        row.innerHTML = `<input type="hidden" name="emergency_contacts[${index}][_delete]" value="0" class="delete-flag"><div class="mb-3 flex items-center justify-between"><h3 class="font-semibold">Emergency contact <span class="contact-number"></span></h3></div><div class="grid gap-4 md:grid-cols-2"><div><label class="block text-sm font-medium">Name *</label><input name="emergency_contacts[${index}][contact_name]" required maxlength="255" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Relationship</label><input name="emergency_contacts[${index}][relationship]" maxlength="100" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Phone *</label><div class="mt-1 flex gap-2"><select name="emergency_contacts[${index}][country_iso2]" aria-label="Emergency contact country code" required class="shrink-0 rounded-lg border px-3 py-2 text-sm" style="width: 10rem; min-width: 10rem; max-width: 10rem; flex: 0 0 10rem; box-sizing: border-box;">${options}</select><input name="emergency_contacts[${index}][phone]" type="tel" required maxlength="50" placeholder="Phone number" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;"></div></div><div><label class="block text-sm font-medium">Extension</label><input name="emergency_contacts[${index}][extension]" maxlength="20" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Notes</label><input name="emergency_contacts[${index}][notes]" maxlength="2000" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="emergency_contacts[${index}][is_primary]" value="1"> Primary emergency contact</label></div>`;
+        row.innerHTML = `<input type="hidden" name="emergency_contacts[${index}][_delete]" value="0" class="delete-flag"><div class="mb-3 flex items-center justify-between"><h3 class="font-semibold">Emergency contact <span class="contact-number"></span></h3></div><div class="grid gap-4 md:grid-cols-2"><div><label class="block text-sm font-medium">Name *</label><input name="emergency_contacts[${index}][contact_name]" required maxlength="255" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Relationship</label><input name="emergency_contacts[${index}][relationship]" maxlength="100" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Phone *</label><div class="mt-1 flex gap-2"><select name="emergency_contacts[${index}][country_iso2]" aria-label="Emergency contact country code" required class="shrink-0 rounded-lg border px-3 py-2 text-sm" style="width: 100%; min-width: 0; max-width: none; box-sizing: border-box;">${options}</select><input name="emergency_contacts[${index}][phone]" type="tel" required maxlength="50" placeholder="Phone number" class="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" style="width: 0; min-width: 0; flex: 1 1 0%; box-sizing: border-box;"></div></div><div><label class="block text-sm font-medium">Extension</label><input name="emergency_contacts[${index}][extension]" maxlength="20" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><div><label class="block text-sm font-medium">Notes</label><input name="emergency_contacts[${index}][notes]" maxlength="2000" class="mt-1 block w-full rounded-lg border px-3 py-2 text-sm"></div><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="emergency_contacts[${index}][is_primary]" value="1"> Primary emergency contact</label></div>`;
         emergencyList.appendChild(row); renumber(emergencyList,'.emergency-row','emergency_contacts','contact-number');
     });
 })();

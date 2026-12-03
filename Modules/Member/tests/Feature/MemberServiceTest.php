@@ -592,4 +592,36 @@ class MemberServiceTest extends TestCase
         $this->assertSame('SAA-0042', $spouseMember->fresh()->membership_number);
     }
 
+    public function test_admin_profile_update_persists_home_contact_country(): void
+    {
+        $organization = Organization::factory()->create();
+        $user = User::factory()->create(['phone' => '+96566343946']);
+        OrganizationMembership::create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+            'status' => 'active',
+        ]);
+
+        $member = app(MemberService::class)->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+            'membership_number' => 'M-HOME-COUNTRY',
+            'first_name' => 'Test',
+            'last_name' => 'Member',
+            'joined_at' => '2026-09-23',
+            'metadata' => [],
+        ]);
+
+        app(\Modules\Member\Services\MemberProfileService::class)->update($member, [
+            'home_contact' => '50012345',
+            'home_contact_country_iso2' => 'KW',
+        ]);
+
+        $this->assertDatabaseHas('user_details', [
+            'user_id' => $user->id,
+            'home_contact' => '50012345',
+            'home_contact_country_iso2' => 'KW',
+        ]);
+    }
+
 }

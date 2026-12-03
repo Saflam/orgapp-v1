@@ -40,6 +40,10 @@ class MemberProfileService
                 $member->user
                     ->addMedia($data['photo'])
                     ->toMediaCollection('profile-photo');
+
+                // Dedicated photo version timestamp; unrelated profile edits must
+                // not influence the latest-photo-wins conflict policy.
+                $member->user->forceFill(['profile_photo_updated_at' => now()])->save();
             }
             $userData = array_intersect_key(
                 $data,
@@ -175,12 +179,20 @@ class MemberProfileService
                 );
             }
 
-            return $member->refresh()->load([
+            $updatedMember = $member->refresh()->load([
                 'user.details',
                 'user.phoneNumbers',
                 'user.emergencyContacts',
                 'unit',
             ]);
+
+            // Queue the reverse integration event in the same transaction as
+            // the profile update. The receiver applies changes directly and
+            // therefore does not call this service or create an echo event.
+            app(\Modules\DataMigration\Services\ProfileSyncService::class)
+                ->recordProfileUpdate($updatedMember, array_keys($data));
+
+            return $updatedMember;
         });
     }
 }

@@ -10,6 +10,7 @@ use Modules\DataMigration\Console\Commands\ImportLegacyMemberMedia;
 use Modules\DataMigration\Console\Commands\ImportLegacyDependantsAndRelationships;
 use Modules\DataMigration\Console\Commands\ImportLegacyUnits;
 use Modules\DataMigration\Console\Commands\ProcessUnitSyncOutbox;
+use Modules\DataMigration\Console\Commands\ProcessProfileSyncOutbox;
 use Modules\DataMigration\Listeners\RecordUnitChangeInOutbox;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 use Modules\DataMigration\Console\Commands\RestoreMissingMemberAvatars;
@@ -26,7 +27,12 @@ class DataMigrationServiceProvider extends ModuleServiceProvider
         ImportLegacyMemberMedia::class,
         ImportLegacyDependantsAndRelationships::class,
         ProcessUnitSyncOutbox::class,
+        ProcessProfileSyncOutbox::class,
         RestoreMissingMemberAvatars::class,
+    ];
+
+    protected array $providers = [
+        RouteServiceProvider::class,
     ];
 
     public function register(): void

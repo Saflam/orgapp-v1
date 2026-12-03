@@ -21,6 +21,7 @@ class UserDetail extends Model
         'whatsapp',
         'whatsapp_calling_code',
         'home_contact',
+        'home_contact_country_iso2',
         'profession',
         'company',
         'company_address',

@@ -26,6 +26,7 @@ class UpdateMemberProfileRequest extends FormRequest
             'date_of_birth' => ['sometimes', 'nullable', 'date'],
             'blood_group' => ['sometimes', 'nullable', 'string', 'max:10'],
             'home_contact' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'home_contact_country_iso2' => ['sometimes', 'nullable', 'string', 'size:2', 'alpha'],
             'profession' => ['sometimes', 'nullable', 'string', 'max:255'],
             'company' => ['sometimes', 'nullable', 'string', 'max:255'],
             'company_address' => ['sometimes', 'nullable', 'string', 'max:5000'],
@@ -60,6 +61,11 @@ class UpdateMemberProfileRequest extends FormRequest
         if (trim((string) $this->input('whatsapp', '')) !== '' && ! str_starts_with(trim((string) $this->input('whatsapp')), '+') && filled($this->input('whatsapp_country_iso2'))) {
             $rules['whatsapp'][] = new ValidPhoneNumberForCountry(
                 (string) $this->input('whatsapp_country_iso2'),
+            );
+        }
+        if (trim((string) $this->input('home_contact', '')) !== '' && ! str_starts_with(trim((string) $this->input('home_contact')), '+') && filled($this->input('home_contact_country_iso2'))) {
+            $rules['home_contact'][] = new ValidPhoneNumberForCountry(
+                (string) $this->input('home_contact_country_iso2'),
             );
         }
 

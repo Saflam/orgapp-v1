@@ -37,6 +37,7 @@ use Modules\Member\Models\UserIdentification;
 use Modules\Member\Models\MemberUnitTransfer;
 use Modules\Member\Enums\MemberUnitTransferStatus;
 use Modules\Member\Services\MemberProfileSectionExtensionRegistry;
+use libphonenumber\PhoneNumberUtil;
 
 class AdminMemberProfileController extends Controller
 {
@@ -531,10 +532,74 @@ class AdminMemberProfileController extends Controller
             || ($unitContext !== null && $authorization->can(auth()->user(), 'members.update', $unitContext));
         abort_unless($canEdit, 403);
 
-        $profilePhotoUrl = $memberRecord->user?->getFirstMediaUrl('profile-photo');
+        $user = $memberRecord->user?->loadMissing(['details', 'phoneNumbers', 'emergencyContacts', 'addresses']);
+        $profilePhotoUrl = $user?->getFirstMediaUrl('profile-photo');
+
+        // Build the complete country list from libphonenumber rather than a
+        // hand-maintained subset. The ISO code is the submitted value; the
+        // country name and calling code are both available for searching.
+        $phoneUtil = PhoneNumberUtil::getInstance();
+        $countryNames = require module_path('Member', 'resources/data/country-names.php');
+        $countries = collect($phoneUtil->getSupportedRegions())
+            ->filter(fn (string $region): bool => preg_match('/^[A-Z]{2}$/', $region) === 1)
+            ->mapWithKeys(function (string $region) use ($phoneUtil): array {
+                // Do not assume PHP's Intl extension is installed. Prefer
+                // Symfony Intl when available, then PHP Locale, and finally
+                // fall back to the ISO region code without breaking the page.
+                $name = $countryNames[$region] ?? $region;
+
+                if (class_exists(\Symfony\Component\Intl\Countries::class)) {
+                    try {
+                        $name = \Symfony\Component\Intl\Countries::getName($region) ?: $region;
+                    } catch (\Throwable) {
+                        $name = $region;
+                    }
+                } elseif (class_exists(\Locale::class)) {
+                    try {
+                        $name = \Locale::getDisplayRegion('und_'.$region, app()->getLocale()) ?: $region;
+                    } catch (\Throwable) {
+                        $name = $region;
+                    }
+                }
+
+                return [
+                    $region => [
+                        'name' => $name,
+                        'calling_code' => (string) $phoneUtil->getCountryCodeForRegion($region),
+                    ],
+                ];
+            })
+            ->filter(fn (array $country): bool => $country['calling_code'] !== '0')
+            ->sortBy('name');
+        $callingCodes = $countries->map(fn (array $country): string => $country['calling_code'])->all();
+
+        $detectCountry = static function (?string $number, ?string $fallback = 'IN') use ($phoneUtil): string {
+            $number = trim((string) $number);
+            if ($number !== '') {
+                try {
+                    $parsed = $phoneUtil->parse($number, str_starts_with($number, '+') ? null : ($fallback ?: 'IN'));
+                    $region = $phoneUtil->getRegionCodeForNumber($parsed);
+                    if (is_string($region) && preg_match('/^[A-Z]{2}$/', $region) === 1) {
+                        return $region;
+                    }
+                } catch (\Throwable) {
+                    // Keep the saved country selection when a legacy number is not parseable.
+                }
+            }
+            return $fallback ?: 'IN';
+        };
+        $savedPrimaryPhoneCountry = $user?->phoneNumbers?->firstWhere('is_primary', true)?->country_iso2 ?: 'IN';
+        $phoneCountry = old('phone_country_iso2', $detectCountry($user?->phone, $savedPrimaryPhoneCountry));
+        $whatsappCountry = old('whatsapp_country_iso2', $detectCountry(
+            $user?->details?->whatsapp_calling_code && $user?->details?->whatsapp
+                ? '+'.ltrim((string) $user->details->whatsapp_calling_code, '+').preg_replace('/\D+/', '', (string) $user->details->whatsapp)
+                : null,
+            $phoneCountry,
+        ));
+        $homeContactCountry = old('home_contact_country_iso2', $user?->details?->home_contact_country_iso2 ?: $phoneCountry);
 
         return response()
-            ->view('member::organization.admin-member-profile-edit', compact('organization', 'memberRecord', 'profilePhotoUrl'))
+            ->view('member::organization.admin-member-profile-edit', compact('organization', 'memberRecord', 'profilePhotoUrl', 'countries', 'callingCodes', 'phoneCountry', 'whatsappCountry', 'homeContactCountry'))
             ->header('Cache-Control', 'private, no-store');
     }
 
