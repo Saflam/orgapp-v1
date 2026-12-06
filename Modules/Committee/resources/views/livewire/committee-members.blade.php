@@ -1,4 +1,4 @@
-<div class="committee-page">
+<div class="committee-page" x-on:member-search:selected="if ($event.detail.pickerId === 'committee-member-search') $wire.selectMember($event.detail.member.id)" x-on:member-search:cleared="if ($event.detail.pickerId === 'committee-member-search') $wire.clearSelectedMember()">
     <header class="committee-page-header committee-page-header-row">
         <div><h1>Manage committee members</h1><p class="committee-page-description">{{ $term->committee->name }} · {{ $term->start_date?->format('d M Y') }} – {{ $term->end_date?->format('d M Y') }}</p><p class="committee-page-description">Scope: {{ $term->committee->unit?->name ?? 'Central organization' }}</p></div>
         <div class="committee-page-actions"><a href="{{ route('committee.terms', $term->committee_id) }}" class="committee-button committee-button-secondary">← Back to terms</a></div>
@@ -11,11 +11,16 @@
             @if($designationOptions->isEmpty())<p class="committee-muted">No active designations match this committee's scope. Create an appropriate designation first.</p>@else
             <form wire:submit="addCommitteeMember" class="committee-member-assignment-form">
                 <div class="committee-form-field committee-assignment-designation"><label for="committee-member-designation">Designation</label><select id="committee-member-designation" wire:model="designationId" class="committee-select" required><option value="">Select a designation</option>@foreach($designationOptions as $designation)<option value="{{ $designation->id }}">{{ $designation->name }}</option>@endforeach</select>@error('designationId')<small class="committee-field-error">{{ $message }}</small>@enderror</div>
-                <div class="committee-form-field committee-assignment-member"><label for="committee-member-search">Find member by name, email, or membership number</label><div class="committee-member-search-wrap"><input id="committee-member-search" type="search" wire:model.live.debounce.250ms="memberSearch" class="committee-search-input" placeholder="Start typing a name, email, or membership number…" autocomplete="off">@if($memberId !== '')<button type="button" wire:click="clearSelectedMember" class="committee-clear-member" aria-label="Clear selected member">×</button>@endif
-                    @if($memberId === '' && trim($memberSearch) !== '')<div class="committee-member-search-results" role="listbox" aria-label="Matching members">@forelse($memberOptions as $memberOption)<button type="button" role="option" wire:key="committee-member-option-{{ $memberOption->id }}" wire:click="selectMember({{ $memberOption->id }})" class="committee-member-search-result">
-                        @php($optionName = trim((string) $memberOption->user?->name) ?: 'Unnamed member')
-                        <img src="{{ $memberOption->user?->getFirstMediaUrl('profile-photo') ?: route('committee.member-photo', $memberOption->id) }}" alt="" class="committee-member-avatar" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="committee-member-avatar committee-member-avatar-placeholder" hidden>{{ mb_substr($optionName, 0, 1) }}</span><span class="committee-member-result-copy"><strong>{{ $optionName }}</strong><small>{{ $memberOption->user?->email ?: 'No email address' }}</small><small>{{ $memberOption->membership_number ?: ('Member #' . $memberOption->id) }}</small></span>
-                    </button>@empty<div class="committee-member-search-empty">No matching members found.</div>@endforelse</div>@endif</div><small class="committee-muted">Search results appear as you type. Select one member to assign.</small>@error('memberId')<small class="committee-field-error">{{ $message }}</small>@enderror</div>
+                <div class="committee-form-field committee-assignment-member">
+                    @include('member::components.member-search-picker', [
+                        'id' => 'committee-member-search',
+                        'endpoint' => route('committee.members.search'),
+                        'label' => 'Find member by name, email, or membership number',
+                        'placeholder' => 'Start typing a name, email, phone, or membership number…',
+                    ])
+                    <small class="committee-muted">Search results appear as you type. Select one member to assign.</small>
+                    @error('memberId')<small class="committee-field-error">{{ $message }}</small>@enderror
+                </div>
                 <div class="committee-assignment-submit"><button type="submit" class="committee-button committee-button-primary" @disabled($memberId === '' || $designationId === '')>Add</button></div>
             </form>@endif
         </section>

@@ -12,6 +12,7 @@ use Modules\Member\Http\Controllers\Api\MembershipApplicationController;
 use Modules\Member\Http\Controllers\Web\MemberPortalController;
 use Modules\Member\Http\Controllers\Web\AdminMemberProfileController;
 use Modules\Member\Http\Controllers\Web\MemberPaymentManagementController;
+use Modules\Member\Http\Controllers\Web\MemberSearchPhotoController;
 use Modules\Member\Http\Controllers\Web\SpouseRelationshipRequestController;
 use Modules\Member\Http\Controllers\Web\AdminSpouseManagementController;
 
@@ -27,6 +28,10 @@ Route::middleware(['auth', 'organization', 'organization.access'])
         Route::get('/organization/member-unit-transfers', MemberUnitTransferManagement::class)
             ->middleware('module:Member')
             ->name('member.unit-transfers');
+        Route::get('/organization/members/{member}/search-photo', [MemberSearchPhotoController::class, 'show'])
+            ->whereNumber('member')
+            ->middleware('module:Member')
+            ->name('member.search.photo');
         Route::get('/organization/members/{member}', [AdminMemberProfileController::class, 'show'])
             ->whereNumber('member')
             ->middleware('module:Member')

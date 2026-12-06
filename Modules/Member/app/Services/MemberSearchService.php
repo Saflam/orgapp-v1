@@ -21,6 +21,10 @@ class MemberSearchService
 
         $query = Member::query()
             ->where('organization_id', $organizationId)
+            ->whereHas('user.organizationMemberships', function ($membership) use ($organizationId): void {
+                $membership->where('organization_id', $organizationId)
+                    ->where('status', 'active');
+            })
             ->select(['id', 'organization_id', 'user_id', 'unit_id', 'membership_number'])
             ->with([
                 'user:id,name,email,phone',
@@ -40,8 +44,8 @@ class MemberSearchService
             $query->where(function ($members) use ($term): void {
                 $members->where('membership_number', 'like', '%' . $term . '%')
                     ->orWhereHas('user', function ($user) use ($term): void {
-                        $user->where('name', 'like', $term . '%')
-                            ->orWhere('email', 'like', $term . '%')
+                        $user->where('name', 'like', '%' . $term . '%')
+                            ->orWhere('email', 'like', '%' . $term . '%')
                             ->orWhere('phone', 'like', '%' . $term . '%');
                     });
             });
@@ -63,7 +67,9 @@ class MemberSearchService
             'phone' => $member->user?->phone,
             'membership_number' => $member->membership_number,
             'unit' => $member->unit?->name,
-            'photo_url' => $member->user?->getFirstMediaUrl('profile-photo') ?: null,
+            'photo_url' => $member->user?->getFirstMedia('profile-photo')
+                ? route('member.search.photo', ['member' => $member->id])
+                : null,
         ];
     }
 }

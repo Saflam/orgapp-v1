@@ -37,6 +37,30 @@ class EventAudienceApiTest extends TestCase
             ->assertOk()->assertJsonMissing(['name' => 'Other only']);
     }
 
+    public function test_member_search_returns_partial_matches_and_never_leaks_other_organizations(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.invitations.send');
+        $member = Member::factory()->forOrganization($organization)->create([
+            'membership_number' => 'SAA-0789',
+        ]);
+        $member->user->update([
+            'name' => 'Jonathan Searchable',
+            'email' => 'jonathan.searchable@example.test',
+        ]);
+        $otherOrganization = Organization::factory()->create();
+        Member::factory()->forOrganization($otherOrganization)->create([
+            'membership_number' => 'SAA-0790',
+        ])->user->update(['name' => 'Jonathan Other']);
+
+        $this->actingAs($user)
+            ->getJson($this->url($organization, '/api/v1/events/members/search?search=than%20search'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $member->id)
+            ->assertJsonPath('data.0.name', 'Jonathan Searchable')
+            ->assertJsonPath('data.0.membership_number', 'SAA-0789');
+    }
+
     public function test_audience_groups_and_individual_exclusions_are_saved_and_counted(): void
     {
         [$organization, $user] = $this->authorizedUser('events.invitations.send');

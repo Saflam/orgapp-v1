@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Committee\Http\Controllers\CommitteeMemberPhotoController;
+use Modules\Committee\Http\Controllers\CommitteeMemberSearchController;
 use Modules\Committee\Http\Controllers\TrusteeDirectoryController;
 use Modules\Committee\Http\Controllers\TrusteeMemberProfileController;
 use Modules\Committee\Livewire\CommitteeDashboard;
@@ -16,6 +17,8 @@ use Modules\Committee\Livewire\CommitteeMemberProfile;
 
 Route::middleware(['auth', 'organization', 'organization.access'])->group(function (): void {
     Route::middleware('module:Committee')->group(function (): void {
+        Route::get('/organization/committee/member-search', CommitteeMemberSearchController::class)
+            ->name('committee.members.search');
         Route::get('/organization/committee/trustees', [TrusteeDirectoryController::class, 'active'])
             ->name('committee.trustees.index');
         Route::get('/organization/committee/trustees/history', [TrusteeDirectoryController::class, 'history'])

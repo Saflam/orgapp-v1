@@ -12,3 +12,8 @@ Artisan::command('inspire', function () {
 Schedule::command('datamigration:process-profile-sync-outbox --limit=100')
     ->everyMinute()
     ->withoutOverlapping();
+
+Schedule::command('datamigration:process-unit-outbox --limit=100')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Deliver pending Unit synchronization events to Saradhi');
