@@ -1,0 +1,82 @@
+<?php
+
+namespace Modules\Events\Tests\Feature;
+
+use App\Models\OrganizationMembership;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Core\Models\Organization;
+use Modules\Core\Models\Permission;
+use Modules\Core\Models\Role;
+use Modules\Core\Services\OrganizationModuleService;
+use Modules\Core\Services\RoleAssignmentService;
+use Modules\Events\Models\Event;
+use Modules\Member\Models\Member;
+use Tests\TestCase;
+
+class EventAudienceApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.deployment_mode' => 'multi', 'app.organization_base_domain' => 'example.test']);
+    }
+
+    public function test_system_and_organization_invitee_types_are_available_without_cross_tenant_leakage(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.view');
+        $other = Organization::factory()->create(['slug' => 'other-org']);
+        $this->actingAs($user)->getJson($this->url($organization, '/api/v1/events/invitee-types'))
+            ->assertOk()->assertJsonFragment(['slug' => 'guest'])->assertJsonMissing(['name' => 'Other only']);
+        \Modules\Events\Models\EventInviteeType::query()->create([
+            'organization_id' => $other->id, 'name' => 'Other only', 'slug' => 'other-only', 'is_system' => false, 'is_active' => true,
+        ]);
+        $this->actingAs($user)->getJson($this->url($organization, '/api/v1/events/invitee-types'))
+            ->assertOk()->assertJsonMissing(['name' => 'Other only']);
+    }
+
+    public function test_audience_groups_and_individual_exclusions_are_saved_and_counted(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.invitations.send');
+        $event = Event::query()->create([
+            'organization_id' => $organization->id, 'created_by' => $user->id, 'title' => 'Audience Event',
+            'starts_at' => now()->addDays(5), 'ends_at' => now()->addDays(5)->addHours(2),
+            'timezone' => 'Asia/Kolkata', 'scope' => 'central', 'visibility' => 'restricted',
+            'status' => 'published', 'published_at' => now(),
+        ]);
+        $included = Member::factory()->forOrganization($organization)->create();
+        $excluded = Member::factory()->forOrganization($organization)->create();
+
+        $this->actingAs($user)->putJson($this->url($organization, "/api/v1/events/{$event->id}/audience"), [
+            'selections' => [['audience_type' => 'all_members']],
+            'include_member_ids' => [$included->id],
+            'exclude_member_ids' => [$excluded->id],
+        ])->assertOk()->assertJsonPath('data.eligible_count', 1);
+
+        $this->assertDatabaseHas('event_audience_selections', ['event_id' => $event->id, 'audience_type' => 'all_members']);
+        $this->assertDatabaseHas('event_audience_member_overrides', ['event_id' => $event->id, 'member_id' => $excluded->id, 'action' => 'exclude']);
+    }
+
+    private function authorizedUser(string $permissionCode): array
+    {
+        $organization = Organization::factory()->create(['slug' => 'audience-org']);
+        $modules = app(OrganizationModuleService::class);
+        $modules->enable($organization, 'Core');
+        $modules->enable($organization, 'Member');
+        $modules->enable($organization, 'Events');
+        $user = User::factory()->create();
+        $membership = OrganizationMembership::create(['organization_id' => $organization->id, 'user_id' => $user->id, 'status' => 'active']);
+        $permission = Permission::query()->firstOrCreate(['code' => $permissionCode], ['module' => 'events', 'name' => str($permissionCode)->headline()]);
+        $role = Role::query()->create(['organization_id' => $organization->id, 'name' => 'Audience Test Role', 'code' => 'audience_test_'.uniqid()]);
+        $role->permissions()->attach($permission);
+        app(RoleAssignmentService::class)->assign($membership, $role, $organization);
+        return [$organization, $user];
+    }
+
+    private function url(Organization $organization, string $path): string
+    {
+        return 'http://'.$organization->slug.'.example.test'.$path;
+    }
+}

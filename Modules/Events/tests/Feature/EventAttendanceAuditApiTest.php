@@ -61,6 +61,19 @@ class EventAttendanceAuditApiTest extends TestCase
             ->assertJsonPath('data.0.action', 'entry');
     }
 
+    public function test_date_to_filter_includes_the_entire_selected_day(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(12, 0));
+        [$organization, $user] = $this->authorizedUser();
+        [$event, $pass] = $this->eventWithPass($organization, $user);
+        $this->scan($organization, $event, $pass, $user, 'entry', 1, now()->startOfDay()->addHours(23));
+
+        $this->actingAs($user)
+            ->getJson($this->url($organization, "/api/v1/events/{$event->id}/attendance/scans?from=2026-10-15&to=2026-10-15"))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1);
+    }
+
     public function test_user_without_audit_permission_is_forbidden(): void
     {
         [$organization, $user] = $this->authorizedUser('events.view');

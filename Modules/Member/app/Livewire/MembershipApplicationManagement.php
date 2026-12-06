@@ -52,13 +52,13 @@ class MembershipApplicationManagement extends Component
     public function mount(
         CurrentOrganization $currentOrganization,
         AuthorizationService $authorization,
+        ?Organization $organization = null,
     ): void {
-        /*
+        // Honor an explicitly supplied organization (e.g. Livewire tests and
+        // controlled component mounts); otherwise use the request tenant context.
         $this->organization = ($organization instanceof Organization && $organization->exists)
             ? $organization
             : $currentOrganization->get();
-        */
-        $this->organization = $currentOrganization->get();
 
         abort_unless($this->organization instanceof Organization && $this->organization->exists, 404);
         $this->ensureCan('membership.application.view', $authorization);

@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Allow same-origin browser requests to authenticated API routes to use
+        // the existing web session and CSRF protection through Sanctum.
+        $middleware->statefulApi();
+
         $middleware->alias([
             'organization' => \App\Http\Middleware\ResolveOrganization::class,
             'organization.access' => \App\Http\Middleware\EnsureOrganizationAccess::class,

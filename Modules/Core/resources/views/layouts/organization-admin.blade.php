@@ -32,6 +32,7 @@
     $canViewFinanceReceivablesPayables = false;
     $canViewFinanceParties = false;
     $canAccessCommittee = false;
+    $canViewEvents = false;
     $canViewCommittees = false;
     $canViewDesignations = false;
     $canViewTrustees = false;
@@ -39,6 +40,21 @@
     if ($layoutUser && ! $layoutUser->is_system_admin && $brandingOrganization) {
         $membershipAuthorization = app(\Modules\Core\Services\AuthorizationService::class);
         $membershipOrganizationContext = new \Modules\Core\Data\AuthorizationContext((int) $brandingOrganization->id);
+        $eventsModuleEnabled = app(\Modules\Core\Services\OrganizationModuleService::class)->isEnabled($brandingOrganization, 'Events');
+        $canViewEvents = $eventsModuleEnabled
+            && \Illuminate\Support\Facades\Route::has('events.management')
+            && $membershipAuthorization->can($layoutUser, 'events.view', $membershipOrganizationContext);
+        if ($eventsModuleEnabled && \Illuminate\Support\Facades\Route::has('events.management') && ! $canViewEvents) {
+            $canViewEvents = \Modules\Core\Models\Unit::query()
+                ->where('organization_id', $brandingOrganization->id)
+                ->where('is_active', true)
+                ->get(['id'])
+                ->contains(fn ($eventsUnit) => $membershipAuthorization->can(
+                    $layoutUser,
+                    'events.view',
+                    new \Modules\Core\Data\AuthorizationContext((int) $brandingOrganization->id, (int) $eventsUnit->id),
+                ));
+        }
         $financeModuleEnabled = app(\Modules\Core\Services\OrganizationModuleService::class)->isEnabled($brandingOrganization, 'Finance');
         $canViewFinancePeriods = $financeModuleEnabled
             && \Illuminate\Support\Facades\Route::has('finance.periods')
@@ -242,6 +258,11 @@
                 @if ($canViewMemberPayments && \Illuminate\Support\Facades\Route::has('member.payments.index'))
                     <a class="nav-link {{ request()->routeIs('member.payments.*') ? 'active' : '' }}" href="{{ route('member.payments.index') }}">
                         <span class="nav-icon" aria-hidden="true">₹</span><span>Membership Payments</span>
+                    </a>
+                @endif
+                @if ($canViewEvents)
+                    <a class="nav-link {{ request()->routeIs('events.management') ? 'active' : '' }}" href="{{ route('events.management') }}">
+                        <span class="nav-icon" aria-hidden="true">▣</span><span>Events</span>
                     </a>
                 @endif
                 @if ($canAccessCommittee && \Illuminate\Support\Facades\Route::has('committee.dashboard'))

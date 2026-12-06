@@ -12,6 +12,9 @@ use Modules\Core\Models\Role;
 use Modules\Core\Services\OrganizationModuleService;
 use Modules\Core\Services\RoleAssignmentService;
 use Modules\Events\Models\Event;
+use Modules\Events\Models\EventParticipant;
+use Modules\Events\Models\EventPass;
+use Modules\Events\Models\EventPassAttendee;
 use Modules\Events\Notifications\EventLifecycleNotification;
 use Modules\Member\Models\Member;
 use Tests\TestCase;
@@ -142,6 +145,51 @@ class EventParticipantApiTest extends TestCase
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors(['event']);
         }
+    }
+
+    public function test_participant_listing_includes_limited_group_roster_fields_for_attendance_management(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.view');
+        $event = $this->publishedRestrictedEvent($organization, $user);
+        $participant = EventParticipant::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'participant_type' => 'guest',
+            'name' => 'Group Organizer',
+            'email' => 'organizer@example.test',
+            'status' => 'invited',
+            'invited_at' => now(),
+        ]);
+        $pass = EventPass::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'event_participant_id' => $participant->id,
+            'token_hash' => hash('sha256', bin2hex(random_bytes(32))),
+            'status' => 'active',
+            'capacity' => 2,
+            'current_inside' => 0,
+            'issued_at' => now(),
+            'issued_by' => $user->id,
+        ]);
+        $attendee = EventPassAttendee::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'event_pass_id' => $pass->id,
+            'name' => 'Roster Guest',
+            'email' => 'private-attendee@example.test',
+            'category' => 'guest',
+            'status' => 'outside',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson($this->url($organization, "/api/v1/events/{$event->id}/participants?per_page=100"))
+            ->assertOk()
+            ->assertJsonPath('data.0.pass.id', $pass->id)
+            ->assertJsonPath('data.0.pass.attendees.0.id', $attendee->id)
+            ->assertJsonPath('data.0.pass.attendees.0.name', 'Roster Guest')
+            ->assertJsonPath('data.0.pass.attendees.0.status', 'outside')
+            ->assertJsonMissingPath('data.0.pass.attendees.0.email');
     }
 
     public function test_participant_listing_is_scoped_to_the_current_organization(): void

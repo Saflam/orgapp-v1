@@ -71,6 +71,35 @@ class EventPassAttendeeApiTest extends TestCase
         $this->assertSame($eventB->id, $passB->fresh()->event_id);
     }
 
+    public function test_roster_read_update_and_delete_are_scoped_to_the_event_organization(): void
+    {
+        [$organizationA, $user] = $this->authorizedUser();
+        [$eventA, $passA] = $this->pass($organizationA, $user, 2);
+        $attendee = $this->actingAs($user)->postJson(
+            $this->url($organizationA, "/api/v1/events/{$eventA->id}/passes/{$passA->id}/attendees"),
+            ['attendees' => [['name' => 'Private Attendee']]],
+        )->assertCreated()->json('data.0');
+
+        $organizationB = Organization::factory()->create(['slug' => 'org-two-roster']);
+        $modules = app(OrganizationModuleService::class);
+        $modules->enable($organizationB, 'Core');
+        $modules->enable($organizationB, 'Member');
+        $modules->enable($organizationB, 'Events');
+        [$eventB, $passB] = $this->pass($organizationB, $user, 2);
+
+        $base = $this->url($organizationA, "/api/v1/events/{$eventA->id}/passes/{$passB->id}/attendees");
+        $this->actingAs($user)->getJson($base)->assertNotFound();
+        $this->actingAs($user)->putJson($base.'/'.$attendee['id'], [
+            'name' => 'Cross tenant change', 'email' => null, 'category' => 'guest',
+        ])->assertNotFound();
+        $this->actingAs($user)->deleteJson($base.'/'.$attendee['id'])->assertNotFound();
+
+        $this->assertDatabaseHas('event_pass_attendees', [
+            'id' => $attendee['id'], 'event_pass_id' => $passA->id, 'name' => 'Private Attendee',
+        ]);
+        $this->assertNotSame($passA->id, $passB->id);
+    }
+
     public function test_attendee_roster_cannot_exceed_pass_capacity(): void
     {
         [$organization, $user] = $this->authorizedUser();
@@ -87,6 +116,58 @@ class EventPassAttendeeApiTest extends TestCase
             ->assertJsonValidationErrors(['attendees']);
 
         $this->assertDatabaseCount('event_pass_attendees', 0);
+    }
+
+    public function test_authorized_user_can_view_edit_and_remove_group_pass_attendees_before_scanning(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        [$event, $pass] = $this->pass($organization, $user, 3);
+
+        $attendee = $this->actingAs($user)->postJson(
+            $this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/attendees"),
+            ['attendees' => [['name' => 'Original Name', 'email' => 'original@example.test', 'category' => 'guest']]],
+        )->assertCreated()->json('data.0');
+
+        $base = $this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/attendees");
+
+        $this->actingAs($user)->getJson($base)
+            ->assertOk()
+            ->assertJsonPath('data.pass.capacity', 3)
+            ->assertJsonPath('data.pass.roster_locked', false)
+            ->assertJsonPath('data.attendees.0.name', 'Original Name');
+
+        $this->actingAs($user)->putJson($base.'/'.$attendee['id'], [
+            'name' => 'Updated Name',
+            'email' => 'updated@example.test',
+            'category' => 'vip',
+        ])->assertOk()->assertJsonPath('data.name', 'Updated Name');
+
+        $this->actingAs($user)->deleteJson($base.'/'.$attendee['id'])->assertOk();
+
+        $this->assertDatabaseMissing('event_pass_attendees', ['id' => $attendee['id']]);
+    }
+
+    public function test_group_pass_roster_cannot_be_edited_or_removed_after_attendance_scanning_starts(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.attendance.scan');
+        [$event, $pass, $token] = $this->pass($organization, $user, 2);
+        $attendee = $this->actingAs($user)->postJson(
+            $this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/attendees"),
+            ['attendees' => [['name' => 'Scanned Guest']]],
+        )->assertCreated()->json('data.0');
+
+        $this->actingAs($user)->postJson($this->url($organization, '/api/v1/events/attendance/scan'), [
+            'token' => $token,
+            'action' => 'entry',
+            'attendee_ids' => [$attendee['id']],
+        ])->assertOk();
+
+        $base = $this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/attendees/{$attendee['id']}");
+        $this->actingAs($user)->putJson($base, [
+            'name' => 'Changed after scan', 'email' => null, 'category' => 'guest',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['attendee']);
+        $this->actingAs($user)->deleteJson($base)
+            ->assertUnprocessable()->assertJsonValidationErrors(['attendee']);
     }
 
     public function test_individual_attendee_can_enter_exit_and_reenter(): void

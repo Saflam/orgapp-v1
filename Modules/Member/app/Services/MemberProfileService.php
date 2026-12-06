@@ -75,7 +75,8 @@ class MemberProfileService
                 $data,
                 array_flip([
                     'first_name', 'middle_name', 'last_name', 'gender', 'date_of_birth', 'blood_group',
-                    'whatsapp', 'whatsapp_calling_code', 'home_contact', 'profession', 'company', 'company_address',
+                    'whatsapp', 'whatsapp_calling_code', 'home_contact', 'home_contact_country_iso2',
+                    'profession', 'company', 'company_address',
                 ]),
             );
             if (

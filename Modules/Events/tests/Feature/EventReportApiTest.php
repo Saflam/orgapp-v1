@@ -441,6 +441,31 @@ class EventReportApiTest extends TestCase
         $this->assertStringNotContainsString($pass->token_hash, $passCsv);
     }
 
+    public function test_registration_csv_escapes_spreadsheet_formula_values(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        [$event] = $this->eventWithPass($organization, $user);
+
+        $participant = EventParticipant::query()
+            ->where('organization_id', $organization->id)
+            ->where('event_id', $event->id)
+            ->firstOrFail();
+        $participant->update([
+            'name' => '=HYPERLINK("https://example.test","Open")',
+            'email' => '+SUM(1,1)@example.test',
+            'phone' => '@cmd',
+        ]);
+
+        $csv = $this->actingAs($user)
+            ->get($this->url($organization, "/api/v1/events/{$event->id}/reports/registrations/export"))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertStringContainsString("'=HYPERLINK(", $csv);
+        $this->assertStringContainsString("'+SUM(1,1)@example.test", $csv);
+        $this->assertStringContainsString("'@cmd", $csv);
+    }
+
     public function test_organization_and_category_summaries_export_csv(): void
     {
         [$organization, $user] = $this->authorizedUser();

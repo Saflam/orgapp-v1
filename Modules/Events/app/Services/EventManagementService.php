@@ -70,24 +70,32 @@ class EventManagementService
             abort(404);
         }
 
-        if ($event->status !== EventStatus::Draft) {
-            throw ValidationException::withMessages([
-                'event' => 'Only draft events can be edited in this workflow.',
-            ]);
-        }
-
         return DB::transaction(function () use ($event, $organization, $data): Event {
-            $merged = array_merge($event->only([
+            // Publishing/cancellation also lock the event row. Re-read and lock
+            // it here so a concurrent publish cannot race a stale "draft" check
+            // and allow edits after the event becomes published.
+            $lockedEvent = Event::query()
+                ->where('organization_id', $organization->id)
+                ->lockForUpdate()
+                ->findOrFail($event->id);
+
+            if ($lockedEvent->status !== EventStatus::Draft) {
+                throw ValidationException::withMessages([
+                    'event' => 'Only draft events can be edited in this workflow.',
+                ]);
+            }
+
+            $merged = array_merge($lockedEvent->only([
                 'title', 'subtitle', 'description', 'venue_name', 'venue_address',
                 'starts_at', 'ends_at', 'timezone', 'scope', 'unit_id', 'visibility', 'category_id', 'registration_fields',
                 'registration_opens_at', 'registration_closes_at', 'registration_capacity', 'venue_capacity',
             ]), $data);
             $normalized = $this->validateAndNormalize($organization, $merged);
-            $this->assertRegistrationFieldsRemainCompatible($event, $normalized['registration_fields'] ?? []);
-            $event->fill($normalized);
-            $event->save();
+            $this->assertRegistrationFieldsRemainCompatible($lockedEvent, $normalized['registration_fields'] ?? []);
+            $lockedEvent->fill($normalized);
+            $lockedEvent->save();
 
-            return $event->refresh()->load(['category', 'unit', 'creator']);
+            return $lockedEvent->refresh()->load(['category', 'unit', 'creator']);
         });
     }
 

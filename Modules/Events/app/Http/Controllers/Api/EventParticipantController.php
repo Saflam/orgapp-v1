@@ -18,8 +18,12 @@ class EventParticipantController extends Controller
     ) {
     }
 
-    public function index(int $event): JsonResponse
+    public function index(\Illuminate\Http\Request $request, int $event): JsonResponse
     {
+        $validated = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
         $organization = $this->organization();
         $eventRecord = Event::query()
             ->where('organization_id', $organization->id)
@@ -27,9 +31,15 @@ class EventParticipantController extends Controller
 
         $participants = $this->participants
             ->queryForOrganization($organization, $eventRecord)
-            ->with(['member.user', 'inviter'])
+            ->with([
+                'member.user',
+                'inviter',
+                'inviteeType',
+                'pass' => fn ($query) => $query->withCount('attendanceScans'),
+                'pass.attendees:id,event_pass_id,name,category,status,entry_count',
+            ])
             ->orderByDesc('id')
-            ->paginate(20);
+            ->paginate((int) ($validated['per_page'] ?? 20));
 
         return response()->json($participants);
     }

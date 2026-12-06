@@ -289,6 +289,73 @@ class EventPassApiTest extends TestCase
         $this->actingAs($user)->postJson($endpoint)->assertUnprocessable();
     }
 
+    public function test_pass_cannot_be_issued_after_participant_cancellation(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        $event = $this->event($organization, $user);
+        $participant = $this->participant($organization, $event, 'cancelled@example.test');
+        $participant->forceFill(['status' => 'cancelled'])->save();
+
+        $this->actingAs($user)
+            ->postJson($this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/pass"))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['participant']);
+
+        $this->assertDatabaseMissing('event_passes', [
+            'event_participant_id' => $participant->id,
+        ]);
+    }
+
+    public function test_pass_cannot_be_issued_after_event_cancellation(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        $event = $this->event($organization, $user);
+        $event->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+        $participant = $this->participant($organization, $event, 'cancelled-event@example.test');
+
+        $this->actingAs($user)
+            ->postJson($this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/pass"))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['event']);
+
+        $this->assertDatabaseMissing('event_passes', [
+            'event_participant_id' => $participant->id,
+        ]);
+    }
+
+    public function test_failed_pass_delivery_cannot_be_retried_after_event_cancellation(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        $event = $this->event($organization, $user);
+        $participant = $this->participant($organization, $event, 'retry-cancelled-event@example.test');
+        $oldToken = str_repeat('r', 64);
+        $pass = EventPass::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'event_participant_id' => $participant->id,
+            'token_hash' => hash('sha256', $oldToken),
+            'status' => 'active',
+            'capacity' => 1,
+            'current_inside' => 0,
+            'issued_at' => now(),
+            'issued_by' => $user->id,
+            'notification_delivery_status' => 'failed',
+            'notification_failed_at' => now(),
+        ]);
+        $event->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+
+        $this->actingAs($user)
+            ->postJson($this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/retry-delivery"))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['event']);
+
+        $this->assertDatabaseHas('event_passes', [
+            'id' => $pass->id,
+            'token_hash' => hash('sha256', $oldToken),
+            'notification_delivery_status' => 'failed',
+        ]);
+    }
+
     public function test_pass_token_can_be_validated_without_exposing_email(): void
     {
         [$organization, $user] = $this->authorizedUser();

@@ -13,9 +13,11 @@ use Modules\Events\Http\Controllers\Api\EventReportController;
 use Modules\Events\Http\Controllers\Api\EventPassController;
 use Modules\Events\Http\Controllers\Api\EventPassAttendeeController;
 use Modules\Events\Http\Controllers\Api\EventVolunteerController;
+use Modules\Events\Http\Controllers\Api\EventInviteeTypeController;
+use Modules\Events\Http\Controllers\Api\EventAudienceController;
 use Modules\Events\Http\Controllers\Api\PublicEventRegistrationController;
 
-Route::middleware(['auth', 'organization', 'organization.access', 'module:Events', ResolveEventAuthorizationContext::class])
+Route::middleware(['auth:sanctum', 'organization', 'organization.access', 'module:Events', ResolveEventAuthorizationContext::class])
     ->prefix('v1/events')
     ->name('events.')
     ->group(function (): void {
@@ -24,6 +26,16 @@ Route::middleware(['auth', 'organization', 'organization.access', 'module:Events
         Route::middleware('permission:events.attendance.audit.view')->get('/{event}/attendance/corrections', [EventAttendanceCorrectionController::class, 'index'])->whereNumber('event')->name('attendance.corrections.index');
         Route::middleware('permission:events.attendance.correct')->post('/{event}/passes/{pass}/attendance-corrections', [EventAttendanceCorrectionController::class, 'store'])->whereNumber('event')->whereNumber('pass')->name('attendance.corrections.store');
         Route::middleware('permission:events.attendance.audit.view')->get('/{event}/attendance/scans', [EventAttendanceAuditController::class, 'index'])->whereNumber('event')->name('attendance.scans.index');
+        Route::middleware('permission:events.view')->get('/invitee-types', [EventInviteeTypeController::class, 'index'])->name('invitee-types.index');
+        Route::middleware('permission:events.manage')->post('/invitee-types', [EventInviteeTypeController::class, 'store'])->name('invitee-types.store');
+        Route::middleware('permission:events.manage')->put('/invitee-types/{type}', [EventInviteeTypeController::class, 'update'])->whereNumber('type')->name('invitee-types.update');
+        Route::middleware('permission:events.manage')->delete('/invitee-types/{type}', [EventInviteeTypeController::class, 'destroy'])->whereNumber('type')->name('invitee-types.destroy');
+        Route::middleware('permission:events.invitations.send')->get('/members/search', [EventAudienceController::class, 'members'])->name('members.search');
+        Route::middleware('permission:events.view')->get('/audience/options', [EventAudienceController::class, 'options'])->name('audience.options');
+        Route::middleware('permission:events.view')->get('/{event}/audience', [EventAudienceController::class, 'show'])->whereNumber('event')->name('audience.show');
+        Route::middleware('permission:events.invitations.send')->put('/{event}/audience', [EventAudienceController::class, 'update'])->whereNumber('event')->name('audience.update');
+        Route::middleware('permission:events.invitations.send')->post('/{event}/audience/invite', [EventAudienceController::class, 'invite'])->whereNumber('event')->name('audience.invite');
+        Route::middleware('permission:events.volunteers.manage')->get('/volunteers/members/search', [EventAudienceController::class, 'members'])->name('volunteers.members.search');
         Route::middleware('permission:events.volunteers.manage')->get('/{event}/volunteers', [EventVolunteerController::class, 'index'])->whereNumber('event')->name('volunteers.index');
         Route::middleware('permission:events.volunteers.manage')->post('/{event}/volunteers', [EventVolunteerController::class, 'store'])->whereNumber('event')->name('volunteers.store');
         Route::middleware('permission:events.volunteers.manage')->delete('/{event}/volunteers/{user}', [EventVolunteerController::class, 'destroy'])->whereNumber('event')->whereNumber('user')->name('volunteers.destroy');
@@ -59,7 +71,10 @@ Route::middleware(['auth', 'organization', 'organization.access', 'module:Events
         Route::middleware('permission:events.participants.no_show')->post('/{event}/participants/{participant}/no-show', [EventParticipantController::class, 'noShow'])->whereNumber('event')->whereNumber('participant')->name('participants.no-show');
         Route::middleware('permission:events.invitations.send')->post('/{event}/participants/{participant}/cancel', [EventParticipantController::class, 'cancel'])->whereNumber('event')->whereNumber('participant')->name('participants.cancel');
         Route::middleware('permission:events.invitations.send')->post('/{event}/passes/{pass}/revoke', [EventPassController::class, 'revoke'])->whereNumber('event')->whereNumber('pass')->name('passes.revoke');
+        Route::middleware('permission:events.invitations.send')->get('/{event}/passes/{pass}/attendees', [EventPassAttendeeController::class, 'index'])->whereNumber('event')->whereNumber('pass')->name('passes.attendees.index');
         Route::middleware('permission:events.invitations.send')->post('/{event}/passes/{pass}/attendees', [EventPassAttendeeController::class, 'store'])->whereNumber('event')->whereNumber('pass')->name('passes.attendees.store');
+        Route::middleware('permission:events.invitations.send')->put('/{event}/passes/{pass}/attendees/{attendee}', [EventPassAttendeeController::class, 'update'])->whereNumber('event')->whereNumber('pass')->whereNumber('attendee')->name('passes.attendees.update');
+        Route::middleware('permission:events.invitations.send')->delete('/{event}/passes/{pass}/attendees/{attendee}', [EventPassAttendeeController::class, 'destroy'])->whereNumber('event')->whereNumber('pass')->whereNumber('attendee')->name('passes.attendees.destroy');
     });
 
 

@@ -231,6 +231,11 @@ Route::middleware([
         )->name('member.index');
 
         Route::get(
+            'organizations/{organization}/members/search',
+            [MemberController::class, 'search']
+        )->name('member.search');
+
+        Route::get(
             'organizations/{organization}/members/{member}',
             [MemberController::class, 'show']
         )->name('member.show');

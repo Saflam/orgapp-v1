@@ -14,6 +14,7 @@ class EventParticipant extends Model
         'event_id',
         'member_id',
         'participant_type',
+        'invitee_type_id',
         'name',
         'email',
         'phone',
@@ -46,6 +47,11 @@ class EventParticipant extends Model
     public function member(): BelongsTo
     {
         return $this->belongsTo(Member::class);
+    }
+
+    public function inviteeType(): BelongsTo
+    {
+        return $this->belongsTo(EventInviteeType::class, 'invitee_type_id');
     }
 
     public function pass(): \Illuminate\Database\Eloquent\Relations\HasOne

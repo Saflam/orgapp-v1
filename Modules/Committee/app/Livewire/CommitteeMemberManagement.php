@@ -16,6 +16,7 @@ use Modules\Core\Models\Organization;
 use Modules\Core\Services\AuthorizationService;
 use Modules\Core\Services\OrganizationModuleService;
 use Modules\Member\Models\Member;
+use Modules\Member\Services\MemberSearchService;
 
 class CommitteeMemberManagement extends Component
 {
@@ -154,7 +155,7 @@ class CommitteeMemberManagement extends Component
         abort_unless($user && ($authorization->can($user, 'committee.manage', $context) || $authorization->can($user, 'committee.memberships.manage', $context)), 403);
     }
 
-    public function render(): View
+    public function render(MemberSearchService $memberSearch): View
     {
         $organization = $this->organization();
         $this->authorizeView();
@@ -170,11 +171,7 @@ class CommitteeMemberManagement extends Component
         $search = trim($this->memberSearch);
         $memberOptions = collect();
         if ($canManageMemberships && $search !== '' && $this->memberId === '') {
-            $memberOptions = Member::query()->where('organization_id', $organization->id)->with(['user', 'unit'])
-                ->where(function ($query) use ($search): void {
-                    $query->where('membership_number', 'like', '%' . $search . '%')
-                        ->orWhereHas('user', fn ($user) => $user->where('name', 'like', '%' . $search . '%')->orWhere('email', 'like', '%' . $search . '%'));
-                })->orderBy('membership_number')->limit(10)->get();
+            $memberOptions = $memberSearch->search((int) $organization->id, $search, 10);
         }
         return view('committee::livewire.committee-members', compact('term', 'canManage', 'canManageMemberships', 'designationOptions', 'memberOptions', 'formerMembershipCount'))
             ->layout('core::layouts.organization-admin', ['pageTitle' => 'Manage Committee Members']);

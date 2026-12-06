@@ -14,6 +14,7 @@ use Modules\DataMigration\Console\Commands\ProcessProfileSyncOutbox;
 use Modules\DataMigration\Listeners\RecordUnitChangeInOutbox;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 use Modules\DataMigration\Console\Commands\RestoreMissingMemberAvatars;
+use Modules\DataMigration\Console\Commands\ReconcileLegacyUsers;
 
 class DataMigrationServiceProvider extends ModuleServiceProvider
 {
@@ -29,6 +30,7 @@ class DataMigrationServiceProvider extends ModuleServiceProvider
         ProcessUnitSyncOutbox::class,
         ProcessProfileSyncOutbox::class,
         RestoreMissingMemberAvatars::class,
+        ReconcileLegacyUsers::class,
     ];
 
     protected array $providers = [

@@ -491,3 +491,13 @@ All export routes require `events.reports.view` at the applicable organization o
 - `GET /api/v1/events/{event}/reports/passes/export` — event passes (supports `from`, `to`, and `status`).
 
 Pass exports intentionally omit the pass token hash. CSV text cells beginning with spreadsheet formula characters are escaped to reduce CSV formula-injection risk.
+
+## Attendance management UI
+
+The organization Events page exposes attendance tools according to the event's authorization scope:
+
+- `events.attendance.audit.view`: filtered and paginated scan history plus correction history.
+- `events.attendance.correct`: audited quantity-based or individual-attendee corrections. Rostered passes use attendee-level corrections; quantity corrections are disabled for those passes.
+- `events.participants.no_show`: mark eligible participants as no-shows after the event ends. Participants with any scan history or current occupancy are excluded from the UI, and the service rechecks eligibility under database locks.
+
+Attendance date filters treat date-only `from` values as the start of the selected day and date-only `to` values as the end of the selected day. The participant listing supports up to 100 rows per page and includes only the roster fields required by the management UI.

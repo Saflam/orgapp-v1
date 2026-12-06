@@ -51,6 +51,34 @@ class EventVolunteerApiTest extends TestCase
         ]);
     }
 
+    public function test_repeated_volunteer_assignment_is_idempotent(): void
+    {
+        [$organization, $manager] = $this->authorizedUser();
+        $event = $this->event($organization, $manager);
+        $volunteer = User::factory()->create();
+        OrganizationMembership::create([
+            'organization_id' => $organization->id,
+            'user_id' => $volunteer->id,
+            'status' => 'active',
+        ]);
+
+        $url = $this->url($organization, "/api/v1/events/{$event->id}/volunteers");
+
+        $this->actingAs($manager)->postJson($url, ['user_id' => $volunteer->id])
+            ->assertCreated();
+        $this->actingAs($manager)->postJson($url, ['user_id' => $volunteer->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'active');
+
+        $this->assertDatabaseCount('event_volunteers', 1);
+        $this->assertDatabaseHas('event_volunteers', [
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'user_id' => $volunteer->id,
+            'status' => 'active',
+        ]);
+    }
+
     public function test_user_without_active_membership_cannot_be_assigned(): void
     {
         [$organization, $manager] = $this->authorizedUser();

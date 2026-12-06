@@ -12,6 +12,7 @@ use Modules\Events\Enums\EventStatus;
 use Modules\Events\Enums\EventVisibility;
 use Modules\Events\Models\Event;
 use Modules\Events\Models\EventParticipant;
+use Modules\Events\Models\EventInviteeType;
 use Modules\Events\Notifications\EventLifecycleNotification;
 use Modules\Member\Models\Member;
 
@@ -90,18 +91,47 @@ class EventParticipantService
                 $data['email'] = $email;
             }
 
+            $inviteeTypeId = $data['invitee_type_id'] ?? null;
+            if ($inviteeTypeId) {
+                $type = EventInviteeType::query()->where('id', $inviteeTypeId)->where('is_active', true)
+                    ->where(function ($query) use ($organization): void { $query->whereNull('organization_id')->orWhere('organization_id', $organization->id); })
+                    ->first();
+                if (! $type) {
+                    throw ValidationException::withMessages(['invitee_type_id' => 'The selected invitee type is not available to this organization.']);
+                }
+                if (($data['participant_type'] === 'member' && $type->slug !== 'internal-member')
+                    || ($data['participant_type'] === 'guest' && $type->slug === 'internal-member')) {
+                    throw ValidationException::withMessages(['invitee_type_id' => 'The selected invitee type does not match the participant kind.']);
+                }
+                if ($type->slug === 'unit-guest') {
+                    $validUnit = isset($data['unit_id']) && DB::table('units')->where('organization_id', $organization->id)->where('id', $data['unit_id'])->exists();
+                    if (! $validUnit) throw ValidationException::withMessages(['unit_id' => 'Select a unit belonging to this organization for a Unit Guest.']);
+                }
+            } elseif ($data['participant_type'] === 'member') {
+                $inviteeTypeId = EventInviteeType::query()->whereNull('organization_id')->where('slug', 'internal-member')->value('id');
+            } else {
+                $inviteeTypeId = EventInviteeType::query()->whereNull('organization_id')->where('slug', 'guest')->value('id');
+            }
+
             return EventParticipant::query()->create([
                 'organization_id' => $organization->id,
                 'event_id' => $event->id,
                 'member_id' => $member?->id,
                 'participant_type' => $data['participant_type'],
+                'invitee_type_id' => $inviteeTypeId,
                 'name' => $member ? null : trim((string) $data['name']),
                 'email' => $member ? null : $data['email'],
                 'phone' => $member ? null : ($data['phone'] ?? null),
+                'metadata' => $member ? null : array_filter([
+                    'company' => $data['company'] ?? null,
+                    'designation' => $data['designation'] ?? null,
+                    'group_capacity' => max(1, (int) ($data['capacity'] ?? 1)),
+                    'unit_id' => $data['unit_id'] ?? null,
+                ], fn ($value) => $value !== null && $value !== ''),
                 'status' => 'invited',
                 'invited_by' => $inviterId,
                 'invited_at' => now(),
-            ])->load(['member.user', 'inviter']);
+            ])->load(['member.user', 'inviter', 'inviteeType']);
         });
 
         $this->notifyParticipant($event, $participant, 'invited');
@@ -129,10 +159,12 @@ class EventParticipantService
             if ($duplicate) {
                 throw ValidationException::withMessages(['email' => 'This email address is already registered for the event.']);
             }
+
             return EventParticipant::query()->create([
                 'organization_id' => $organization->id,
                 'event_id' => $event->id,
                 'participant_type' => 'guest',
+                'invitee_type_id' => EventInviteeType::query()->whereNull('organization_id')->where('slug', 'guest')->value('id'),
                 'name' => trim((string) $data['name']),
                 'email' => $email,
                 'phone' => isset($data['phone']) ? trim((string) $data['phone']) : null,
@@ -159,6 +191,13 @@ class EventParticipantService
         $wasCancelled = false;
 
         $cancelled = DB::transaction(function () use ($organization, $event, $participant, &$wasCancelled): EventParticipant {
+            // Keep event -> participant -> pass as the common lock order. This
+            // serializes participant cancellation with pass issuance and event cancellation.
+            Event::query()
+                ->where('organization_id', $organization->id)
+                ->lockForUpdate()
+                ->findOrFail($event->id);
+
             $lockedParticipant = EventParticipant::query()
                 ->where('organization_id', $organization->id)
                 ->where('event_id', $event->id)

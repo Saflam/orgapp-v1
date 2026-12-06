@@ -30,6 +30,11 @@ class StoreEventParticipantRequest extends FormRequest
             'name' => ['required_if:participant_type,guest', 'nullable', 'string', 'max:200'],
             'email' => ['required_if:participant_type,guest', 'nullable', 'email', 'max:254'],
             'phone' => ['nullable', 'string', 'max:40'],
+            'invitee_type_id' => ['nullable', 'integer', 'min:1'],
+            'company' => ['nullable', 'string', 'max:200'],
+            'designation' => ['nullable', 'string', 'max:200'],
+            'capacity' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'unit_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

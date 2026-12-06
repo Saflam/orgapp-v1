@@ -3,6 +3,7 @@
 namespace Modules\Events\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Modules\Core\Models\Organization;
 use Modules\Events\Models\Event;
 use Modules\Events\Models\EventAttendanceScan;
@@ -46,11 +47,19 @@ class EventAttendanceAuditService
         }
 
         if (isset($filters['from'])) {
-            $query->where('scanned_at', '>=', $filters['from']);
+            $from = Carbon::parse($filters['from']);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $filters['from'])) {
+                $from = $from->startOfDay();
+            }
+            $query->where('scanned_at', '>=', $from);
         }
 
         if (isset($filters['to'])) {
-            $query->where('scanned_at', '<=', $filters['to']);
+            $to = Carbon::parse($filters['to']);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $filters['to'])) {
+                $to = $to->endOfDay();
+            }
+            $query->where('scanned_at', '<=', $to);
         }
 
         return $query

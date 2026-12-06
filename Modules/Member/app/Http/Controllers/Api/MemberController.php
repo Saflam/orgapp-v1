@@ -12,6 +12,7 @@ use Modules\Member\Http\Requests\UpdateMemberRequest;
 use Modules\Member\Models\Member;
 use Modules\Member\Services\MemberProfileService;
 use Modules\Member\Services\MemberService;
+use Modules\Member\Services\MemberSearchService;
 use Modules\Member\Transformers\MemberProfileResource;
 use Modules\Member\Transformers\MemberResource;
 
@@ -73,6 +74,27 @@ class MemberController extends Controller
 
         return response()->json([
             'data' => MemberResource::collection($members),
+        ]);
+    }
+
+    public function search(
+        Request $request,
+        Organization $organization,
+        MemberSearchService $searchService,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'search' => ['required', 'string', 'min:2', 'max:100'],
+            'limit' => ['sometimes', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $members = $searchService->search(
+            (int) $organization->id,
+            $validated['search'],
+            (int) ($validated['limit'] ?? 10),
+        );
+
+        return response()->json([
+            'data' => $members->map(fn (Member $member) => $searchService->toSuggestion($member))->values(),
         ]);
     }
 

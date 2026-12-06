@@ -190,6 +190,24 @@ class EventApiTest extends TestCase
         ]);
     }
 
+    public function test_published_event_cannot_be_updated(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.manage');
+        $event = $this->createEvent($organization, $user, ['status' => 'published', 'published_at' => now()]);
+
+        $this->actingAs($user)
+            ->putJson($this->url($organization, "/api/v1/events/{$event->id}"), [
+                'title' => 'Tampered after publication',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['event']);
+
+        $this->assertDatabaseMissing('events', [
+            'id' => $event->id,
+            'title' => 'Tampered after publication',
+        ]);
+    }
+
     public function test_event_from_another_organization_cannot_be_updated(): void
     {
         [$organization, $user] = $this->authorizedUser('events.manage');
