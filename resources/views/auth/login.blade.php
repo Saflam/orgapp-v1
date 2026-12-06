@@ -1,15 +1,23 @@
 @extends('layouts.app')
 
-@section('title', 'Sign in — Saflivo')
-@section('description', 'Sign in to Saflivo securely using a one-time code sent to your email.')
+@php
+    $loginOrganization = config('app.deployment_mode') === 'single'
+        ? app(\App\Support\Organization\OrganizationResolver::class)->resolve(request()->getHost())
+        : null;
+
+    $loginBrandName = $loginOrganization?->name ?: 'Saflivo';
+@endphp
+
+@section('title', 'Sign in — ' . $loginBrandName)
+@section('description', 'Sign in securely using a one-time code sent to your email.')
 
 @section('content')
 <div class="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 sm:px-6">
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,_rgba(190,220,194,0.55),_transparent_48%),linear-gradient(180deg,#f7f8f2_0%,#fafaf8_100%)]"></div>
     <main class="w-full max-w-md">
-        <a href="/" class="mx-auto mb-8 flex w-fit items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-4" aria-label="Back to Saflivo home">
-            <span class="flex size-11 items-center justify-center rounded-2xl bg-emerald-950 text-lg font-bold text-white shadow-sm">S</span>
-            <span class="text-2xl font-semibold tracking-tight text-slate-950">saflivo<span class="text-emerald-700">.</span></span>
+        <a href="/" class="mx-auto mb-8 flex w-fit items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-4" aria-label="Back to {{ $loginBrandName }} home">
+            <span class="flex size-11 items-center justify-center rounded-2xl bg-emerald-950 text-lg font-bold text-white shadow-sm">{{ mb_substr($loginBrandName, 0, 1) }}</span>
+            <span class="text-2xl font-semibold tracking-tight text-slate-950">{{ $loginBrandName }}<span class="text-emerald-700">.</span></span>
         </a>
         <x-ui.card padding="lg" class="shadow-[0_24px_80px_-36px_rgba(15,50,40,0.28)]">
             <div class="mb-7">
@@ -42,7 +50,7 @@
             </div>
             <p class="mt-4 text-center text-xs leading-5 text-slate-500">Your Saflivo account is global. Access to each organization is checked separately.</p>
         </x-ui.card>
-        <p class="mt-6 text-center text-sm text-slate-500"><a href="/" class="font-medium text-emerald-900 underline-offset-4 hover:underline">Return to Saflivo home</a></p>
+        <p class="mt-6 text-center text-sm text-slate-500"><a href="/" class="font-medium text-emerald-900 underline-offset-4 hover:underline">Return to {{ $loginBrandName }} home</a></p>
     </main>
 </div>
 @endsection

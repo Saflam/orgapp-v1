@@ -17,6 +17,14 @@ Route::middleware(['organization'])->group(function () {
         $primaryColor = data_get($branding, 'primary_color', '#174b3d');
         $accentColor = data_get($branding, 'accent_color', '#d9a441');
 
+        // Temporary Saradhi-specific public-site palette. Other organizations
+        // continue to use their saved branding values and existing defaults.
+        $isSaradhiOrganization = mb_strtolower(trim((string) $organization->name)) === 'saradhi';
+        if ($isSaradhiOrganization) {
+            $primaryColor = '#1678B9';
+            $accentColor = '#FFDF00';
+        }
+
         // Validate values before rendering them into inline CSS.
         if (! is_string($primaryColor) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor)) {
             $primaryColor = '#174b3d';
@@ -38,6 +46,9 @@ Route::middleware(['organization'])->group(function () {
         };
 
         $logoPath = $validateAssetPath(data_get($branding, 'logo_path'));
+        if ($isSaradhiOrganization && $logoPath === null) {
+            $logoPath = '/images/organizations/saradhi-logo.webp';
+        }
         $faviconPath = $validateAssetPath(data_get($branding, 'favicon_path')) ?? '/favicon.ico';
 
         $existingApplication = auth()->check() ? MembershipApplication::query()
@@ -86,6 +97,9 @@ Route::middleware(['organization'])->group(function () {
         $branding = data_get($organization->settings, 'branding', []);
 
         $themeColor = data_get($branding, 'primary_color', '#174b3d');
+        if (mb_strtolower(trim((string) $organization->name)) === 'saradhi') {
+            $themeColor = '#1678B9';
+        }
         if (! is_string($themeColor) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $themeColor)) {
             $themeColor = '#174b3d';
         }
