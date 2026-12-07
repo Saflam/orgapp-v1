@@ -163,7 +163,12 @@ class MemberPaymentCategoryManagement extends Component
                 'currency' => strtoupper($validated['currency']),
                 'effective_from' => $validated['effectiveFrom'],
                 'effective_to' => $validated['effectiveTo'] ?: null,
-                'allocations' => $this->allocationsFromShares($validated['organizationShare'], $validated['unitShare']),
+                'allocations' => $this->allocationsFromShares(
+                    $validated['organizationShare'],
+                    $validated['unitShare'],
+                    'organizationShare',
+                    'unitShare',
+                ),
             ];
             $service->create($this->organization, $data);
             $this->successMessage = 'Payment category created successfully.';
