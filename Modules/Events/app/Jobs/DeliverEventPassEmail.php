@@ -20,8 +20,8 @@ use Throwable;
 
 /**
  * Delivers a pass email without serializing the bearer token or QR contents
- * into the queue payload. The QR SVG is encrypted in private storage; the job
- * carries only its path.
+ * into the queue payload. The QR SVG is retained encrypted in private storage
+ * for authorized administrator viewing/printing; the job carries only its path.
  */
 class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
 {
@@ -56,7 +56,6 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
         $pass = EventPass::query()->with(['event', 'participant'])->find($this->passId);
 
         if (! $pass) {
-            $this->deleteQrArtifact();
             return;
         }
 
@@ -126,8 +125,7 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
 
         if ($claimState !== 'claimed') {
             if ($claimState === 'terminal') {
-                $this->deleteQrArtifact();
-            }
+                }
             return;
         }
 
@@ -143,8 +141,7 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
 
             if (! $recipient) {
                 $pass->forceFill(['notification_delivery_status' => 'not_requested'])->save();
-                $this->deleteQrArtifact();
-                return;
+                    return;
             }
 
             Notification::route('mail', $recipient)->notify(
@@ -157,7 +154,6 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
                 'notification_failed_at' => null,
             ])->save();
 
-            $this->deleteQrArtifact();
         } catch (Throwable $exception) {
             EventPass::query()
                 ->whereKey($this->passId)
@@ -178,11 +174,6 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
                 'notification_failed_at' => now(),
             ]);
 
-        $this->deleteQrArtifact();
     }
 
-    private function deleteQrArtifact(): void
-    {
-        Storage::disk('local')->delete($this->encryptedQrPath);
-    }
 }

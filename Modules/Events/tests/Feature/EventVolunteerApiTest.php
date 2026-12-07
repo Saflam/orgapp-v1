@@ -160,6 +160,37 @@ class EventVolunteerApiTest extends TestCase
         $this->assertDatabaseCount('event_volunteers', 0);
     }
 
+    public function test_volunteer_list_is_paginated(): void
+    {
+        [$organization, $manager] = $this->authorizedUser();
+        $event = $this->event($organization, $manager);
+
+        foreach (range(1, 18) as $number) {
+            $volunteer = User::factory()->create();
+            OrganizationMembership::query()->create([
+                'organization_id' => $organization->id,
+                'user_id' => $volunteer->id,
+                'status' => 'active',
+            ]);
+            EventVolunteer::query()->create([
+                'organization_id' => $organization->id,
+                'event_id' => $event->id,
+                'user_id' => $volunteer->id,
+                'assigned_by' => $manager->id,
+                'status' => 'active',
+                'assigned_at' => now()->addSeconds($number),
+            ]);
+        }
+
+        $this->actingAs($manager)
+            ->getJson($this->url($organization, "/api/v1/events/{$event->id}/volunteers?per_page=10&page=2"))
+            ->assertOk()
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonPath('last_page', 2)
+            ->assertJsonPath('total', 18)
+            ->assertJsonCount(8, 'data');
+    }
+
     private function authorizedUser(string $permissionCode = 'events.volunteers.manage'): array
     {
         $organization = $this->organization('org-one');

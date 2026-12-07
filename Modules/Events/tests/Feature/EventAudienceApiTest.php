@@ -5,12 +5,16 @@ namespace Modules\Events\Tests\Feature;
 use App\Models\OrganizationMembership;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Permission;
 use Modules\Core\Models\Role;
 use Modules\Core\Services\OrganizationModuleService;
 use Modules\Core\Services\RoleAssignmentService;
 use Modules\Events\Models\Event;
+use Modules\Events\Models\EventPass;
 use Modules\Member\Models\Member;
 use Tests\TestCase;
 
@@ -22,6 +26,9 @@ class EventAudienceApiTest extends TestCase
     {
         parent::setUp();
         config(['app.deployment_mode' => 'multi', 'app.organization_base_domain' => 'example.test']);
+        Notification::fake();
+        Queue::fake();
+        Storage::fake('local');
     }
 
     public function test_system_and_organization_invitee_types_are_available_without_cross_tenant_leakage(): void
@@ -81,6 +88,33 @@ class EventAudienceApiTest extends TestCase
 
         $this->assertDatabaseHas('event_audience_selections', ['event_id' => $event->id, 'audience_type' => 'all_members']);
         $this->assertDatabaseHas('event_audience_member_overrides', ['event_id' => $event->id, 'member_id' => $excluded->id, 'action' => 'exclude']);
+    }
+
+    public function test_inviting_an_audience_group_automatically_issues_one_pass_per_member(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.invitations.send');
+        $event = Event::query()->create([
+            'organization_id' => $organization->id, 'created_by' => $user->id, 'title' => 'Group Pass Event',
+            'starts_at' => now()->addDays(5), 'ends_at' => now()->addDays(5)->addHours(2),
+            'timezone' => 'Asia/Kolkata', 'scope' => 'central', 'visibility' => 'restricted',
+            'status' => 'published', 'published_at' => now(),
+        ]);
+        Member::factory()->forOrganization($organization)->count(3)->create();
+
+        $this->actingAs($user)->putJson($this->url($organization, "/api/v1/events/{$event->id}/audience"), [
+            'selections' => [['audience_type' => 'all_members']],
+            'include_member_ids' => [],
+            'exclude_member_ids' => [],
+        ])->assertOk()->assertJsonPath('data.eligible_count', 3);
+
+        $this->actingAs($user)->postJson($this->url($organization, "/api/v1/events/{$event->id}/audience/invite"))
+            ->assertOk()
+            ->assertJsonPath('data.invited', 3)
+            ->assertJsonPath('data.skipped', []);
+
+        $this->assertSame(3, EventPass::query()->where('event_id', $event->id)->count());
+        $this->assertSame(3, EventPass::query()->where('event_id', $event->id)->where('status', 'active')->count());
+        $this->assertSame(3, EventPass::query()->where('event_id', $event->id)->whereNotNull('qr_artifact_path')->count());
     }
 
     private function authorizedUser(string $permissionCode): array

@@ -79,9 +79,13 @@ class EventManagementService
                 ->lockForUpdate()
                 ->findOrFail($event->id);
 
-            if ($lockedEvent->status !== EventStatus::Draft) {
+            $isEditablePublishedEvent = $lockedEvent->status === EventStatus::Published
+                && $lockedEvent->starts_at !== null
+                && $lockedEvent->starts_at->isFuture();
+
+            if ($lockedEvent->status !== EventStatus::Draft && ! $isEditablePublishedEvent) {
                 throw ValidationException::withMessages([
-                    'event' => 'Only draft events can be edited in this workflow.',
+                    'event' => 'Only draft events and published upcoming events can be edited. Events that have started, completed, or been cancelled cannot be edited.',
                 ]);
             }
 

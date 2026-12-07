@@ -47,6 +47,8 @@ class EventPassApiTest extends TestCase
         $token = $response->json('data.token');
         $this->assertIsString($token);
         $this->assertSame(hash('sha256', $token), EventPass::query()->firstOrFail()->token_hash);
+        $this->assertNotEmpty(EventPass::query()->firstOrFail()->qr_artifact_path);
+        $this->assertTrue(Storage::disk('local')->exists(EventPass::query()->firstOrFail()->qr_artifact_path));
         $this->assertDatabaseMissing('event_passes', ['token_hash' => $token]);
         Queue::assertPushed(DeliverEventPassEmail::class, function (DeliverEventPassEmail $job) use ($token): bool {
             $serializedJob = serialize($job);
@@ -95,7 +97,7 @@ class EventPassApiTest extends TestCase
             'notification_delivery_status' => 'sent',
         ]);
         $this->assertNotNull($pass->fresh()->notification_sent_at);
-        $this->assertFalse(Storage::disk('local')->exists($path));
+        $this->assertTrue(Storage::disk('local')->exists($path));
         Notification::assertSentOnDemand(EventPassIssuedNotification::class);
 
         // Reprocessing the same job after success must not send a second email.
@@ -131,7 +133,7 @@ class EventPassApiTest extends TestCase
             'notification_delivery_status' => 'failed',
         ]);
         $this->assertNotNull($pass->fresh()->notification_failed_at);
-        $this->assertFalse(Storage::disk('local')->exists($path));
+        $this->assertTrue(Storage::disk('local')->exists($path));
     }
 
     public function test_delivery_job_expires_a_pass_and_skips_email_when_event_has_ended(): void
@@ -162,7 +164,7 @@ class EventPassApiTest extends TestCase
             'status' => 'expired',
             'notification_delivery_status' => 'cancelled',
         ]);
-        $this->assertFalse(Storage::disk('local')->exists($path));
+        $this->assertTrue(Storage::disk('local')->exists($path));
         Notification::assertNothingSent();
     }
 
@@ -276,6 +278,26 @@ class EventPassApiTest extends TestCase
         $this->actingAs($user)->postJson(
             $this->url($organization, "/api/v1/events/{$event->id}/passes/{$pass->id}/retry-delivery")
         )->assertUnprocessable()->assertJsonValidationErrors(['notification']);
+    }
+
+    public function test_authorized_admin_can_view_and_print_an_active_pass(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        $event = $this->event($organization, $user);
+        $participant = $this->participant($organization, $event, 'print@example.test');
+        $issued = $this->actingAs($user)->postJson(
+            $this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/pass")
+        )->assertCreated();
+
+        $passId = $issued->json('data.id');
+        $response = $this->actingAs($user)->get(
+            $this->url($organization, "/api/v1/events/{$event->id}/passes/{$passId}/print")
+        );
+
+        $response->assertOk()
+            ->assertSee($event->title)
+            ->assertSee('Print / Download PDF')
+            ->assertSee('<svg', false);
     }
 
     public function test_duplicate_pass_issuance_is_rejected(): void

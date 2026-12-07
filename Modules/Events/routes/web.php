@@ -8,3 +8,9 @@ Route::middleware(['auth', 'organization', 'organization.access', 'module:Events
     ->get('/organization/events', EventManagementPageController::class)
     ->middleware(EnsureEventListViewPermission::class)
     ->name('events.management');
+
+Route::middleware(['auth', 'organization', 'organization.access', 'module:Events'])
+    ->get('/organization/events/{event}', [EventManagementPageController::class, 'show'])
+    ->whereNumber('event')
+    ->middleware(EnsureEventListViewPermission::class)
+    ->name('events.management.show');

@@ -20,8 +20,9 @@ class EventPassService
 {
     /**
      * Issue one bearer pass per participant. Only the hash is persisted; the raw token is
-     * returned once to the authorized issuer. The QR email is queued using an encrypted
-     * temporary QR artifact; neither the token nor recipient address is stored in the job payload.
+     * returned once to the authorized issuer. An encrypted QR artifact is retained in
+     * private storage for authorized administrator viewing/printing and pass email delivery;
+     * neither the token nor recipient address is stored in the job payload.
      */
     public function issue(Organization $organization, Event $event, EventParticipant $participant, ?int $issuerId): array
     {
@@ -32,52 +33,63 @@ class EventPassService
         }
 
         $token = Str::random(64);
+        $qrPath = 'events/pass-qr/'.Str::uuid().'.enc';
 
-        // Serialize issuance with event cancellation and participant cancellation.
-        // The event row is always locked before participant/pass rows throughout
-        // the Events admission workflow.
-        [$pass, $lockedParticipant] = DB::transaction(function () use ($organization, $event, $participant, $issuerId, $token): array {
-            $lockedEvent = Event::query()
-                ->where('organization_id', $organization->id)
-                ->lockForUpdate()
-                ->findOrFail($event->id);
+        // Keep a private encrypted QR artifact so authorized administrators can
+        // view and print the same pass later. The bearer token itself is never stored.
+        $qrSvg = QrCodeSvgGenerator::generate($token);
+        if (! Storage::disk('local')->put($qrPath, Crypt::encryptString($qrSvg))) {
+            throw new \RuntimeException('Unable to store the encrypted event pass QR artifact.');
+        }
 
-            $lockedParticipant = EventParticipant::query()
-                ->where('organization_id', $organization->id)
-                ->where('event_id', $lockedEvent->id)
-                ->lockForUpdate()
-                ->findOrFail($participant->id);
+        try {
+            [$pass, $lockedParticipant] = DB::transaction(function () use ($organization, $event, $participant, $issuerId, $token, $qrPath): array {
+                $lockedEvent = Event::query()
+                    ->where('organization_id', $organization->id)
+                    ->lockForUpdate()
+                    ->findOrFail($event->id);
 
-            if ($lockedEvent->status !== EventStatus::Published) {
-                throw ValidationException::withMessages(['event' => 'Passes can only be issued for published events.']);
-            }
+                $lockedParticipant = EventParticipant::query()
+                    ->where('organization_id', $organization->id)
+                    ->where('event_id', $lockedEvent->id)
+                    ->lockForUpdate()
+                    ->findOrFail($participant->id);
 
-            if ($lockedEvent->ends_at !== null && $lockedEvent->ends_at->lessThanOrEqualTo(now())) {
-                throw ValidationException::withMessages(['event' => 'Passes cannot be issued after the event has ended.']);
-            }
+                if ($lockedEvent->status !== EventStatus::Published) {
+                    throw ValidationException::withMessages(['event' => 'Passes can only be issued for published events.']);
+                }
 
-            if (in_array($lockedParticipant->status, ['cancelled', 'declined'], true)) {
-                throw ValidationException::withMessages(['participant' => 'A cancelled or declined participant cannot receive a pass.']);
-            }
+                if ($lockedEvent->ends_at !== null && $lockedEvent->ends_at->lessThanOrEqualTo(now())) {
+                    throw ValidationException::withMessages(['event' => 'Passes cannot be issued after the event has ended.']);
+                }
 
-            if (EventPass::query()->where('event_participant_id', $lockedParticipant->id)->exists()) {
-                throw ValidationException::withMessages(['participant' => 'A pass has already been issued to this participant.']);
-            }
+                if (in_array($lockedParticipant->status, ['cancelled', 'declined'], true)) {
+                    throw ValidationException::withMessages(['participant' => 'A cancelled or declined participant cannot receive a pass.']);
+                }
 
-            $pass = EventPass::query()->create([
-                'organization_id' => $organization->id,
-                'event_id' => $lockedEvent->id,
-                'event_participant_id' => $lockedParticipant->id,
-                'token_hash' => hash('sha256', $token),
-                'status' => 'active',
-                'capacity' => max(1, (int) ($lockedParticipant->metadata['group_capacity'] ?? 1)),
-                'issued_at' => now(),
-                'issued_by' => $issuerId,
-                'notification_delivery_status' => 'not_requested',
-            ]);
+                if (EventPass::query()->where('event_participant_id', $lockedParticipant->id)->exists()) {
+                    throw ValidationException::withMessages(['participant' => 'A pass has already been issued to this participant.']);
+                }
 
-            return [$pass, $lockedParticipant];
-        });
+                $pass = EventPass::query()->create([
+                    'organization_id' => $organization->id,
+                    'event_id' => $lockedEvent->id,
+                    'event_participant_id' => $lockedParticipant->id,
+                    'token_hash' => hash('sha256', $token),
+                    'qr_artifact_path' => $qrPath,
+                    'status' => 'active',
+                    'capacity' => max(1, (int) ($lockedParticipant->metadata['group_capacity'] ?? 1)),
+                    'issued_at' => now(),
+                    'issued_by' => $issuerId,
+                    'notification_delivery_status' => 'not_requested',
+                ]);
+
+                return [$pass, $lockedParticipant];
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($qrPath);
+            throw $exception;
+        }
 
         $email = $lockedParticipant->email;
         if (! $email && $lockedParticipant->member_id) {
@@ -86,20 +98,10 @@ class EventPassService
         }
 
         if ($email) {
-            $qrPath = 'events/pass-delivery/'.Str::uuid().'.enc';
             try {
-                // Encrypt the rendered QR SVG at rest. The raw bearer token and QR contents
-                // are never included in the queued job payload.
-                $qrSvg = QrCodeSvgGenerator::generate($token);
-
-                $stored = Storage::disk('local')->put($qrPath, Crypt::encryptString($qrSvg));
-                if (! $stored) {
-                    throw new \RuntimeException('Unable to store the encrypted event pass QR artifact.');
-                }
                 $pass->forceFill(['notification_delivery_status' => 'queued'])->save();
                 DeliverEventPassEmail::dispatch($pass->id, $qrPath)->afterCommit();
             } catch (\Throwable $exception) {
-                Storage::disk('local')->delete($qrPath);
                 $pass->forceFill([
                     'notification_delivery_status' => 'failed',
                     'notification_failed_at' => now(),
@@ -171,81 +173,88 @@ class EventPassService
         }
 
         $newToken = Str::random(64);
+        $newQrPath = 'events/pass-qr/'.Str::uuid().'.enc';
+        $qrSvg = QrCodeSvgGenerator::generate($newToken);
+        if (! Storage::disk('local')->put($newQrPath, Crypt::encryptString($qrSvg))) {
+            throw new \RuntimeException('Unable to store the encrypted replacement event pass QR artifact.');
+        }
+        $oldQrPath = $pass->qr_artifact_path;
 
         // Lock event before pass and participant so cancellation, expiry, retry,
         // and attendance operations serialize against the same event lifecycle.
-        $lockedPass = DB::transaction(function () use ($organization, $event, $pass, $newToken): EventPass {
-            $lockedEvent = Event::query()
-                ->where('organization_id', $organization->id)
-                ->lockForUpdate()
-                ->findOrFail($event->id);
-
-            // Match participant cancellation's event -> participant -> pass
-            // lock order to avoid a participant/pass deadlock.
-            $participant = EventParticipant::query()
-                ->where('organization_id', $organization->id)
-                ->where('event_id', $lockedEvent->id)
-                ->lockForUpdate()
-                ->findOrFail($pass->event_participant_id);
-
-            $lockedPass = EventPass::query()
-                ->where('organization_id', $organization->id)
-                ->where('event_id', $lockedEvent->id)
-                ->lockForUpdate()
-                ->findOrFail($pass->id);
-
-            if ($lockedEvent->status !== EventStatus::Published) {
-                throw ValidationException::withMessages(['event' => 'Pass delivery can only be retried for a published event.']);
-            }
-
-            if ($lockedEvent->ends_at !== null && $lockedEvent->ends_at->lessThanOrEqualTo(now())) {
-                throw ValidationException::withMessages(['event' => 'Pass delivery cannot be retried after the event has ended.']);
-            }
-
-            if ($lockedPass->status !== 'active') {
-                throw ValidationException::withMessages(['pass' => 'Only active passes can be retried.']);
-            }
-            if ((int) $lockedPass->current_inside > 0) {
-                throw ValidationException::withMessages(['pass' => 'Pass delivery cannot be retried while people are recorded inside the event.']);
-            }
-            if ($lockedPass->notification_delivery_status !== 'failed') {
-                throw ValidationException::withMessages(['notification' => 'Only failed pass deliveries can be retried.']);
-            }
-            if (in_array($participant->status, ['cancelled', 'declined'], true)) {
-                throw ValidationException::withMessages(['participant' => 'A cancelled or declined participant cannot receive a pass.']);
-            }
-
-            $recipient = $participant->email;
-            if (! $recipient && $participant->member_id) {
-                $member = Member::query()->with('user')->find($participant->member_id);
-                $recipient = $member?->user?->email;
-            }
-            if (! $recipient) {
-                throw ValidationException::withMessages(['notification' => 'The participant has no deliverable email address.']);
-            }
-
-            // Rotate the hash in the same transaction as the state checks. A
-            // concurrent retry will observe "queued" and cannot rotate again.
-            $lockedPass->token_hash = hash('sha256', $newToken);
-            $lockedPass->notification_delivery_status = 'queued';
-            $lockedPass->notification_sent_at = null;
-            $lockedPass->notification_failed_at = null;
-            $lockedPass->save();
-
-            return $lockedPass;
-        });
-
-        $qrPath = 'events/pass-delivery/'.Str::uuid().'.enc';
         try {
-            $qrSvg = QrCodeSvgGenerator::generate($newToken);
-
-            if (! Storage::disk('local')->put($qrPath, Crypt::encryptString($qrSvg))) {
-                throw new \RuntimeException('Unable to store the encrypted event pass QR artifact.');
-            }
-
-            DeliverEventPassEmail::dispatch($lockedPass->id, $qrPath)->afterCommit();
+            $lockedPass = DB::transaction(function () use ($organization, $event, $pass, $newToken, $newQrPath): EventPass {
+                $lockedEvent = Event::query()
+                    ->where('organization_id', $organization->id)
+                    ->lockForUpdate()
+                    ->findOrFail($event->id);
+    
+                // Match participant cancellation's event -> participant -> pass
+                // lock order to avoid a participant/pass deadlock.
+                $participant = EventParticipant::query()
+                    ->where('organization_id', $organization->id)
+                    ->where('event_id', $lockedEvent->id)
+                    ->lockForUpdate()
+                    ->findOrFail($pass->event_participant_id);
+    
+                $lockedPass = EventPass::query()
+                    ->where('organization_id', $organization->id)
+                    ->where('event_id', $lockedEvent->id)
+                    ->lockForUpdate()
+                    ->findOrFail($pass->id);
+    
+                if ($lockedEvent->status !== EventStatus::Published) {
+                    throw ValidationException::withMessages(['event' => 'Pass delivery can only be retried for a published event.']);
+                }
+    
+                if ($lockedEvent->ends_at !== null && $lockedEvent->ends_at->lessThanOrEqualTo(now())) {
+                    throw ValidationException::withMessages(['event' => 'Pass delivery cannot be retried after the event has ended.']);
+                }
+    
+                if ($lockedPass->status !== 'active') {
+                    throw ValidationException::withMessages(['pass' => 'Only active passes can be retried.']);
+                }
+                if ((int) $lockedPass->current_inside > 0) {
+                    throw ValidationException::withMessages(['pass' => 'Pass delivery cannot be retried while people are recorded inside the event.']);
+                }
+                if ($lockedPass->notification_delivery_status !== 'failed') {
+                    throw ValidationException::withMessages(['notification' => 'Only failed pass deliveries can be retried.']);
+                }
+                if (in_array($participant->status, ['cancelled', 'declined'], true)) {
+                    throw ValidationException::withMessages(['participant' => 'A cancelled or declined participant cannot receive a pass.']);
+                }
+    
+                $recipient = $participant->email;
+                if (! $recipient && $participant->member_id) {
+                    $member = Member::query()->with('user')->find($participant->member_id);
+                    $recipient = $member?->user?->email;
+                }
+                if (! $recipient) {
+                    throw ValidationException::withMessages(['notification' => 'The participant has no deliverable email address.']);
+                }
+    
+                // Rotate the hash in the same transaction as the state checks. A
+                // concurrent retry will observe "queued" and cannot rotate again.
+                $lockedPass->token_hash = hash('sha256', $newToken);
+                $lockedPass->qr_artifact_path = $newQrPath;
+                $lockedPass->notification_delivery_status = 'queued';
+                $lockedPass->notification_sent_at = null;
+                $lockedPass->notification_failed_at = null;
+                $lockedPass->save();
+                return $lockedPass;
+        });
         } catch (\Throwable $exception) {
-            Storage::disk('local')->delete($qrPath);
+            Storage::disk('local')->delete($newQrPath);
+            throw $exception;
+        }
+
+        if ($oldQrPath && $oldQrPath !== $newQrPath) {
+            Storage::disk('local')->delete($oldQrPath);
+        }
+
+        try {
+            DeliverEventPassEmail::dispatch($lockedPass->id, $newQrPath)->afterCommit();
+        } catch (\Throwable $exception) {
             $lockedPass->forceFill([
                 'notification_delivery_status' => 'failed',
                 'notification_failed_at' => now(),

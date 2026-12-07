@@ -5,11 +5,15 @@ namespace Modules\Events\Http\Controllers\Api;
 use App\Support\Organization\CurrentOrganization;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\Organization;
 use Modules\Events\Models\Event;
 use Modules\Events\Models\EventParticipant;
+use Modules\Events\Enums\EventStatus;
 use Modules\Events\Services\EventPassService;
 
 class EventPassController extends Controller
@@ -49,6 +53,52 @@ class EventPassController extends Controller
                 'notification_status' => $result['notification_status'],
             ],
         ], 201);
+    }
+
+    public function print(int $event, int $pass): Response
+    {
+        $organization = $this->organization();
+        $eventRecord = Event::query()
+            ->where('organization_id', $organization->id)
+            ->findOrFail($event);
+
+        $passRecord = \Modules\Events\Models\EventPass::query()
+            ->where('organization_id', $organization->id)
+            ->where('event_id', $eventRecord->id)
+            ->with(['participant.member.user', 'participant.inviteeType'])
+            ->findOrFail($pass);
+
+        if ($passRecord->status !== 'active'
+            || $eventRecord->status !== EventStatus::Published
+            || ($eventRecord->ends_at !== null && $eventRecord->ends_at->lessThanOrEqualTo(now()))) {
+            abort(404);
+        }
+
+        $qrSvg = null;
+        if ($passRecord->qr_artifact_path
+            && Storage::disk('local')->exists($passRecord->qr_artifact_path)) {
+            try {
+                $qrSvg = Crypt::decryptString(
+                    Storage::disk('local')->get($passRecord->qr_artifact_path)
+                );
+            } catch (\Throwable) {
+                abort(404);
+            }
+        }
+
+        $participant = $passRecord->participant;
+        $participantName = $participant->member?->user?->name
+            ?: $participant->name
+            ?: 'Event participant';
+
+        return response()->view('events::pass-print', [
+            'organization' => $organization,
+            'event' => $eventRecord,
+            'pass' => $passRecord,
+            'participant' => $participant,
+            'participantName' => $participantName,
+            'qrSvg' => $qrSvg,
+        ])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
     public function revoke(int $event, int $pass): JsonResponse

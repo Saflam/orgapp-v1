@@ -18,6 +18,10 @@ use Modules\Member\Models\Member;
 
 class EventParticipantService
 {
+    public function __construct(private readonly EventPassService $passes)
+    {
+    }
+
     public function queryForOrganization(Organization $organization, Event $event): Builder
     {
         $this->assertEventBelongsToOrganization($event, $organization);
@@ -113,7 +117,7 @@ class EventParticipantService
                 $inviteeTypeId = EventInviteeType::query()->whereNull('organization_id')->where('slug', 'guest')->value('id');
             }
 
-            return EventParticipant::query()->create([
+            $participant = EventParticipant::query()->create([
                 'organization_id' => $organization->id,
                 'event_id' => $event->id,
                 'member_id' => $member?->id,
@@ -131,7 +135,16 @@ class EventParticipantService
                 'status' => 'invited',
                 'invited_by' => $inviterId,
                 'invited_at' => now(),
-            ])->load(['member.user', 'inviter', 'inviteeType']);
+            ]);
+
+            // Organization members receive their individual pass as part of
+            // invitation creation. Audience-group invitations use this same
+            // service, so each selected member gets a separate pass.
+            if ($member) {
+                $this->passes->issue($organization, $lockedEvent, $participant, $inviterId);
+            }
+
+            return $participant->load(['member.user', 'inviter', 'inviteeType', 'pass']);
         });
 
         $this->notifyParticipant($event, $participant, 'invited');

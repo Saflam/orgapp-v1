@@ -190,21 +190,55 @@ class EventApiTest extends TestCase
         ]);
     }
 
-    public function test_published_event_cannot_be_updated(): void
+    public function test_authorized_user_can_update_published_upcoming_event(): void
     {
         [$organization, $user] = $this->authorizedUser('events.manage');
-        $event = $this->createEvent($organization, $user, ['status' => 'published', 'published_at' => now()]);
+        $event = $this->createEvent($organization, $user, [
+            'status' => 'published',
+            'published_at' => now(),
+            'visibility' => 'public',
+            'starts_at' => now()->addDays(5),
+            'ends_at' => now()->addDays(5)->addHours(2),
+        ]);
 
         $this->actingAs($user)
             ->putJson($this->url($organization, "/api/v1/events/{$event->id}"), [
-                'title' => 'Tampered after publication',
+                'title' => 'Updated Public Gathering',
+                'visibility' => 'restricted',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Updated Public Gathering')
+            ->assertJsonPath('data.visibility', 'restricted')
+            ->assertJsonPath('data.status', 'published');
+
+        $this->assertDatabaseHas('events', [
+            'id' => $event->id,
+            'title' => 'Updated Public Gathering',
+            'visibility' => 'restricted',
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_published_event_that_has_started_cannot_be_updated(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.manage');
+        $event = $this->createEvent($organization, $user, [
+            'status' => 'published',
+            'published_at' => now()->subDays(1),
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHour(),
+        ]);
+
+        $this->actingAs($user)
+            ->putJson($this->url($organization, "/api/v1/events/{$event->id}"), [
+                'title' => 'Tampered after event started',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['event']);
 
         $this->assertDatabaseMissing('events', [
             'id' => $event->id,
-            'title' => 'Tampered after publication',
+            'title' => 'Tampered after event started',
         ]);
     }
 

@@ -15,8 +15,12 @@ use Modules\Events\Models\EventVolunteer;
 
 class EventVolunteerController extends Controller
 {
-    public function index(int $event): JsonResponse
+    public function index(Request $request, int $event): JsonResponse
     {
+        $validated = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
         $organization = $this->organization();
         $record = $this->eventQuery($organization)->findOrFail($event);
 
@@ -24,10 +28,11 @@ class EventVolunteerController extends Controller
             ->with(['user:id,name,email', 'assigner:id,name,email', 'revoker:id,name,email'])
             ->where('organization_id', $organization->id)
             ->where('event_id', $record->id)
+            ->where('status', 'active')
             ->orderByDesc('assigned_at')
-            ->get();
+            ->paginate((int) ($validated['per_page'] ?? 15));
 
-        return response()->json(['data' => $volunteers]);
+        return response()->json($volunteers);
     }
 
     public function store(Request $request, int $event): JsonResponse

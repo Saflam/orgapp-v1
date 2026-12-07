@@ -16,10 +16,36 @@
 
         <div id="feedback" class="hidden rounded-lg border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
 
-        <section class="rounded-xl border border-gray-200 bg-white shadow-sm">
+        @if($detailMode && $selectedEvent)
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <a href="{{ route('events.management') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-800">&larr; Back to events</a>
+                        <h2 class="mt-2 text-xl font-bold text-gray-900">{{ $selectedEvent->title }}</h2>
+                        <p class="mt-1 text-sm text-gray-500">Manage this event's details, invitees and volunteers.</p>
+                    </div>
+                </div>
+                <nav class="mt-5 flex flex-wrap gap-2 border-b border-gray-200 pb-3" aria-label="Event management sections">
+                    <button type="button" class="workspace-tab rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white" data-workspace-tab="details">Event details</button>
+                    @if($selectedEvent->status->value === 'published' && $selectedEvent->visibility->value === 'restricted' && ($canInviteOrganization || ($selectedEvent->scope->value === 'unit' && in_array((int) $selectedEvent->unit_id, $inviteableUnitIds, true))))
+                        <button type="button" class="workspace-tab rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700" data-workspace-tab="invitees">Invitees</button>
+                    @endif
+                    @if($selectedEvent->status->value === 'published' && ($canManageVolunteersOrganization || ($selectedEvent->scope->value === 'unit' && in_array((int) $selectedEvent->unit_id, $volunteerableUnitIds, true))))
+                        <button type="button" class="workspace-tab rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700" data-workspace-tab="volunteers">Volunteers</button>
+                    @endif
+                </nav>
+            </div>
+        @endif
+
+        <section id="event-list-section" class="rounded-xl border border-gray-200 bg-white shadow-sm {{ $detailMode ? 'hidden' : '' }}">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-4">
                 <h2 class="font-semibold text-gray-900">Event list</h2>
-                <input id="event-search" type="search" placeholder="Search events" class="w-full rounded-lg border-gray-300 text-sm sm:w-72">
+                <input id="event-search" type="search" placeholder="Search events on this page" class="w-full rounded-lg border-gray-300 text-sm sm:w-72">
+            </div>
+            <div class="flex flex-wrap gap-2 border-b border-gray-200 px-5 py-3">
+                <a href="{{ route('events.management', ['tab' => 'upcoming']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ $activeTab === 'upcoming' ? 'bg-indigo-600 text-white' : 'border border-gray-300 text-gray-700' }}">Upcoming</a>
+                <a href="{{ route('events.management', ['tab' => 'completed']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ $activeTab === 'completed' ? 'bg-indigo-600 text-white' : 'border border-gray-300 text-gray-700' }}">Completed</a>
+                <a href="{{ route('events.management', ['tab' => 'cancelled']) }}" class="rounded-md px-3 py-2 text-sm font-medium {{ $activeTab === 'cancelled' ? 'bg-indigo-600 text-white' : 'border border-gray-300 text-gray-700' }}">Cancelled</a>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -35,13 +61,16 @@
                             <td class="px-5 py-4"><span class="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">{{ ucfirst($event->status->value) }}</span></td>
                             <td class="whitespace-nowrap px-5 py-4 text-right">
                                 <div class="flex justify-end gap-2">
+                                    @if(($event->status->value === 'draft' || ($event->status->value === 'published' && $event->starts_at?->isFuture())) && ($canManageOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $manageableUnitIds, true))))
+                                        <button type="button" class="event-edit rounded-md border border-indigo-200 px-2.5 py-1.5 text-xs font-medium text-indigo-700" data-event="{{ $event->id }}">Edit</button>
+                                    @endif
                                     <button type="button" class="event-details rounded-md border border-gray-300 px-2.5 py-1.5 text-xs text-gray-700" data-event="{{ $event->id }}" data-title="{{ $event->title }}" data-category="{{ $event->category?->name ?? 'Uncategorized' }}" data-start="{{ $event->starts_at?->timezone($event->timezone ?? 'Asia/Kolkata')->format('d M Y, h:i A') }}" data-end="{{ $event->ends_at?->timezone($event->timezone ?? 'Asia/Kolkata')->format('d M Y, h:i A') }}" data-scope="{{ $event->scope->value === 'unit' ? ($event->unit?->name ?? 'Unit') : 'Central' }}" data-status="{{ $event->status->value }}" data-report="{{ ($canViewReports || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $reportableUnitIds, true))) ? '1' : '0' }}" data-cancel="{{ ($event->status->value === 'published' && ($canPublishOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $publishableUnitIds, true)))) ? '1' : '0' }}" data-attendance-audit="{{ ($canAuditAttendanceOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $auditableUnitIds, true))) ? '1' : '0' }}" data-attendance-correct="{{ ($canCorrectAttendanceOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $correctableUnitIds, true))) ? '1' : '0' }}" data-no-show="{{ ($canManageNoShowsOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $noShowManageableUnitIds, true))) ? '1' : '0' }}" data-event-ended="{{ $event->ends_at?->isPast() ? '1' : '0' }}">Details</button>
                                     @if($event->status->value === 'draft' && ($canManageOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $manageableUnitIds, true))))
                                         <button type="button" class="event-publish rounded-md bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white" data-event="{{ $event->id }}">Publish</button>
                                     @endif
                                     @if($event->status->value === 'published' && ($canPublishOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $publishableUnitIds, true))))
                                     @endif
-                                    @if($event->status->value === 'published' && ($canInviteOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $inviteableUnitIds, true))))<button type="button" class="event-invite rounded-md border px-2.5 py-1.5 text-xs" data-event="{{ $event->id }}" data-scope="{{ $event->scope->value }}" data-unit="{{ $event->unit_id }}">Invitees</button>@endif
+                                    @if($event->status->value === 'published' && $event->visibility->value === 'restricted' && ($canInviteOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $inviteableUnitIds, true))))<button type="button" class="event-invite rounded-md border px-2.5 py-1.5 text-xs" data-event="{{ $event->id }}" data-scope="{{ $event->scope->value }}" data-unit="{{ $event->unit_id }}">Invitees</button>@endif
                                     @if($event->status->value === 'published' && ($canManageVolunteersOrganization || ($event->scope->value === 'unit' && in_array((int) $event->unit_id, $volunteerableUnitIds, true))))<button type="button" class="event-volunteers rounded-md border px-2.5 py-1.5 text-xs" data-event="{{ $event->id }}">Volunteers</button>@endif
                                 </div>
                             </td>
@@ -52,10 +81,16 @@
                     </tbody>
                 </table>
             </div>
+            @unless($detailMode)
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-4">
+                    <p class="text-sm text-gray-500">Showing {{ $events->firstItem() ?? 0 }}–{{ $events->lastItem() ?? 0 }} of {{ $events->total() }} events</p>
+                    <div>{{ $events->links() }}</div>
+                </div>
+            @endunless
         </section>
 
         <section id="create-panel" class="hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-gray-900">Create event</h2><button type="button" class="panel-close text-sm text-gray-500">Close</button></div>
+            <div class="mb-4 flex items-center justify-between"><h2 id="event-form-title" class="font-semibold text-gray-900">Create event</h2><button type="button" class="panel-close text-sm text-gray-500">Close</button></div>
             <form id="create-form" class="grid gap-4 md:grid-cols-2">
                 <label class="block text-sm font-medium text-gray-700 md:col-span-2">Event title<input name="title" required maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300 font-normal"></label>
                 <label class="block text-sm font-medium text-gray-700">Venue name<input name="venue_name" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300 font-normal"></label>
@@ -67,7 +102,7 @@
                 <label class="block text-sm font-medium text-gray-700">Visibility<select name="visibility" class="mt-1 block w-full rounded-lg border-gray-300 font-normal"><option value="public">Public</option><option value="restricted">Restricted</option></select></label>
                 <label class="block text-sm font-medium text-gray-700">Category<select name="category_id" class="mt-1 block w-full rounded-lg border-gray-300 font-normal"><option value="">Uncategorized</option>@foreach($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></label>
                 <label class="block text-sm font-medium text-gray-700 md:col-span-2">Description<textarea name="description" rows="3" class="mt-1 block w-full rounded-lg border-gray-300 font-normal"></textarea></label>
-                <div class="md:col-span-2"><button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Save draft</button></div>
+                <div class="md:col-span-2 flex flex-wrap items-center gap-3"><button id="event-form-submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Save draft</button><p id="event-edit-notice" class="hidden text-xs text-amber-700">For published events, changes take effect immediately. Existing registrations and passes are retained.</p></div>
             </form>
         </section>
 
@@ -117,12 +152,43 @@
                     <label class="text-sm font-medium text-gray-700">Invitee classification<select name="invitee_type_id" id="invitee-type" required class="mt-1 block w-full rounded-lg border-gray-300"></select></label>
                     <div id="member-invite-fields" class="md:col-span-2">
                         @include('member::components.member-search-picker', ['id' => 'event-invite-member-search', 'endpoint' => '/api/v1/events/members/search', 'label' => 'Search members', 'placeholder' => 'Name, email, phone or membership number'])
-                        <p id="selected-member-label" class="mt-2 text-sm text-gray-600"></p><input type="hidden" name="member_id" id="selected-member-id">
+                        <input type="hidden" name="member_id" id="selected-member-id">
+                        <div id="selected-member-details" class="mt-3 hidden rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
+                            <div class="mb-2 flex items-center justify-between gap-2"><p class="text-sm font-semibold text-gray-900">Selected organization member</p><span class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Existing member</span></div>
+                            <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                                <div><dt class="text-xs font-medium text-gray-500">Name</dt><dd id="selected-member-name" class="mt-0.5 font-medium text-gray-900">—</dd></div>
+                                <div><dt class="text-xs font-medium text-gray-500">Membership number</dt><dd id="selected-member-number" class="mt-0.5 text-gray-900">—</dd></div>
+                                <div><dt class="text-xs font-medium text-gray-500">Email</dt><dd id="selected-member-email" class="mt-0.5 break-all text-gray-900">—</dd></div>
+                                <div><dt class="text-xs font-medium text-gray-500">Phone</dt><dd id="selected-member-phone" class="mt-0.5 text-gray-900">—</dd></div>
+                                <div><dt class="text-xs font-medium text-gray-500">Unit</dt><dd id="selected-member-unit" class="mt-0.5 text-gray-900">—</dd></div>
+                            </dl>
+                            <p class="mt-2 text-xs text-gray-500">Member details are retrieved from the Member module and cannot be edited here.</p>
+                        </div>
                     </div>
-                    <div id="guest-invite-fields" class="hidden grid gap-4 md:col-span-2 md:grid-cols-2"><label class="text-sm font-medium text-gray-700">Name<input name="name" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-gray-700">Email<input name="email" type="email" maxlength="254" class="mt-1 block w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-gray-700">Phone<input name="phone" maxlength="40" class="mt-1 block w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-gray-700">Company<input name="company" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-gray-700">Designation<input name="designation" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label><label class="text-sm font-medium text-gray-700">Pass capacity / group size<input name="capacity" type="number" min="1" max="1000" value="1" class="mt-1 block w-full rounded-lg border-gray-300"></label><label id="guest-unit-field" class="hidden text-sm font-medium text-gray-700">Unit for Unit Guest<select name="unit_id" id="guest-unit" class="mt-1 block w-full rounded-lg border-gray-300"></select></label></div>
+                    <div id="guest-invite-fields" class="hidden md:col-span-2">
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <label class="text-sm font-medium text-gray-700">Name<input name="name" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label class="text-sm font-medium text-gray-700">Email<input name="email" type="email" maxlength="254" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label class="text-sm font-medium text-gray-700">Phone<input name="phone" maxlength="40" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label class="text-sm font-medium text-gray-700">Company<input name="company" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label class="text-sm font-medium text-gray-700">Designation<input name="designation" maxlength="200" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label class="text-sm font-medium text-gray-700">Pass capacity / group size<input name="capacity" type="number" min="1" max="1000" value="1" class="mt-1 block w-full rounded-lg border-gray-300"></label>
+                            <label id="guest-unit-field" class="hidden text-sm font-medium text-gray-700">Unit for Unit Guest<select name="unit_id" id="guest-unit" class="mt-1 block w-full rounded-lg border-gray-300"></select></label>
+                        </div>
+                    </div>
                     <div class="flex flex-wrap items-center gap-2 md:col-span-2"><button class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Send invitation</button><span class="text-xs text-gray-500">Pass issuance remains a separate action after invitation.</span></div>
                 </form>
-                @if($canManageOrganization)<div class="rounded-lg border border-gray-200 p-4"><h3 class="text-sm font-semibold text-gray-900">Organization-specific invitee type</h3><form id="custom-type-form" class="mt-2 flex flex-wrap gap-2"><input name="name" required maxlength="100" placeholder="e.g. Special Guest" class="min-w-0 flex-1 rounded-lg border-gray-300 text-sm"><button class="rounded-lg border px-3 py-2 text-sm font-medium">Add type</button></form></div>@endif
+                @if($canManageOrganization)
+                    <div class="rounded-lg border border-gray-200 p-4">
+                        <h3 class="text-sm font-semibold text-gray-900">Organization-specific invitee type</h3>
+                        <p class="mt-1 text-xs text-gray-500">Create classifications for external guests, such as VIP, Sponsor or Special Guest. Organization members use the system-defined Internal Member classification.</p>
+                        <form id="custom-type-form" class="mt-3 flex flex-wrap gap-2">
+                            <input name="name" required maxlength="100" placeholder="e.g. Special Guest" class="min-w-0 flex-1 rounded-lg border-gray-300 text-sm">
+                            <button type="submit" id="custom-type-submit" class="rounded-lg border px-3 py-2 text-sm font-medium">Add type</button>
+                        </form>
+                        <p id="custom-type-feedback" class="mt-2 hidden text-xs" role="status" aria-live="polite"></p>
+                    </div>
+                @endif
             </div>
             <div id="invite-tab-audience" class="hidden space-y-4">
                 <div class="grid gap-3 md:grid-cols-3"><label class="text-sm font-medium text-gray-700">Audience group<select id="audience-type" class="mt-1 block w-full rounded-lg border-gray-300"><option value="all_members">All members</option><option value="specific_unit">Specific unit</option><option value="central_committee">Central committee members</option><option value="all_unit_committees">All unit committee members</option><option value="specific_unit_committee">Specific unit committee</option><option value="all_committees">All committee members</option><option value="specific_designation">Specific designation</option></select></label><label id="audience-selection-field" class="hidden text-sm font-medium text-gray-700">Select group<select id="audience-selection-id" class="mt-1 block w-full rounded-lg border-gray-300"></select></label><div class="flex items-end"><button type="button" id="add-audience-selection" class="rounded-lg border px-3 py-2 text-sm font-medium">Add group</button></div></div>
@@ -133,13 +199,13 @@
                 <div class="flex flex-wrap gap-2"><button type="button" id="save-audience" class="rounded-lg border px-4 py-2 text-sm font-semibold">Save audience</button><button type="button" id="invite-audience" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Invite eligible members</button></div>
                 <p id="audience-count" class="text-sm text-gray-500"></p>
             </div>
-            <div id="invite-tab-participants" class="hidden"><div class="mb-3 flex items-center justify-between"><h3 class="font-semibold text-gray-900">Event invitees</h3><button type="button" id="refresh-participants" class="rounded-md border px-3 py-1.5 text-sm">Refresh</button></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-sm"><thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-3 py-2">Invitee</th><th class="px-3 py-2">Kind</th><th class="px-3 py-2">Classification</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Actions</th></tr></thead><tbody id="participant-rows" class="divide-y divide-gray-100"><tr><td colspan="5" class="px-3 py-5 text-center text-gray-500">Loading invitees…</td></tr></tbody></table></div></div>
+            <div id="invite-tab-participants" class="hidden"><div class="mb-3 flex items-center justify-between"><h3 class="font-semibold text-gray-900">Event invitees</h3><button type="button" id="refresh-participants" class="rounded-md border px-3 py-1.5 text-sm">Refresh</button></div><div class="overflow-x-auto"><table class="min-w-full divide-y divide-gray-200 text-sm"><thead class="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th class="px-3 py-2">Invitee</th><th class="px-3 py-2">Kind</th><th class="px-3 py-2">Classification</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Actions</th></tr></thead><tbody id="participant-rows" class="divide-y divide-gray-100"><tr><td colspan="5" class="px-3 py-5 text-center text-gray-500">Loading invitees…</td></tr></tbody></table></div><div id="participant-pagination" class="mt-3 flex items-center justify-between gap-3 text-sm text-gray-600"></div></div>
         </section>
         <section id="volunteer-panel" class="hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div class="mb-4 flex items-center justify-between"><div><h2 class="font-semibold text-gray-900">Event volunteers</h2><p class="mt-1 text-sm text-gray-500">Assign or revoke active organization members.</p></div><button type="button" class="panel-close text-sm text-gray-500">Close</button></div>
             <input type="hidden" id="volunteer-event-id"><div id="volunteer-member-search-wrap">
                 @include('member::components.member-search-picker', ['id' => 'event-volunteer-member-search', 'endpoint' => '/api/v1/events/volunteers/members/search', 'label' => 'Search member', 'placeholder' => 'Name, email, phone or membership number'])
-            </div><div class="mt-5 flex items-center justify-between"><h3 class="font-semibold text-gray-900">Assignments</h3><button type="button" id="refresh-volunteers" class="rounded-md border px-3 py-1.5 text-sm">Refresh</button></div><div id="volunteer-list" class="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200"></div>
+            </div><div class="mt-5 flex items-center justify-between"><h3 class="font-semibold text-gray-900">Assignments</h3><button type="button" id="refresh-volunteers" class="rounded-md border px-3 py-1.5 text-sm">Refresh</button></div><div id="volunteer-list" class="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200"></div><div id="volunteer-pagination" class="mt-3 flex items-center justify-between gap-3 text-sm text-gray-600"></div>
         </section>
         <section id="event-details-panel" class="hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold text-gray-900">Event details</h2><button type="button" class="panel-close text-sm text-gray-500">Close</button></div>
@@ -152,6 +218,7 @@
                 <div><p class="text-xs text-gray-500">Status</p><p id="details-status" class="mt-1 text-sm text-gray-800"></p></div>
             </div>
             <div class="mt-5 flex flex-wrap gap-2">
+                <button type="button" id="details-edit" class="hidden rounded-md border border-indigo-200 px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50">Edit event</button>
                 <button type="button" id="details-report" class="hidden rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50">View report</button>
                 <button type="button" id="details-attendance" class="hidden rounded-md border border-indigo-200 px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50">Attendance management</button>
                 <button type="button" id="details-cancel" class="hidden rounded-md border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50">Cancel event</button>
@@ -261,6 +328,9 @@
     (() => {
         const csrf = document.getElementById('events-csrf-token')?.value || document.querySelector('meta[name="csrf-token"]')?.content || '';
         const organizationTimezone = @json($organization->timezone ?: 'Asia/Kolkata');
+        const detailMode = @json($detailMode);
+        const detailEventId = @json($selectedEvent?->id);
+        const requestedWorkspaceTab = @json(request()->query('tab', 'details'));
         const localDateTimeToUtcIso = (value, timeZone) => {
             if (!value) throw new Error('Please enter both event date and time values.');
             const [datePart, timePart] = value.split('T');
@@ -278,6 +348,14 @@
             }
             return new Date(utcMilliseconds).toISOString();
         };
+        const utcIsoToLocalDateTime = (value, timeZone) => {
+            if (!value) return '';
+            const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+                timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+            }).formatToParts(new Date(value)).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+            return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+        };
         const feedback = document.getElementById('feedback');
         const showMessage = (message, error = false) => { feedback.textContent = message; feedback.className = `rounded-lg border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'}`; };
         const request = async (url, method = 'GET', data = null) => {
@@ -289,8 +367,41 @@
             return body;
         };
         const showPanel = id => { document.querySelectorAll('#create-panel,#categories-panel,#scan-panel,#result-panel,#invite-panel,#volunteer-panel,#event-details-panel,#attendance-panel').forEach(panel => panel.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); };
+        const createForm = document.getElementById('create-form');
         const createButton = document.getElementById('open-create');
-        if (createButton) createButton.addEventListener('click', () => showPanel('create-panel'));
+        let editingEventId = null;
+        let originalEventVisibility = null;
+        const setEventFormMode = (editing, eventRecord = null) => {
+            editingEventId = editing ? eventRecord.id : null;
+            originalEventVisibility = editing ? eventRecord.visibility : null;
+            createForm.reset();
+            document.getElementById('event-form-title').textContent = editing ? 'Edit event' : 'Create event';
+            document.getElementById('event-form-submit').textContent = editing ? 'Save changes' : 'Save draft';
+            document.getElementById('event-edit-notice').classList.toggle('hidden', !editing || eventRecord.status !== 'published');
+            if (!editing) {
+                document.getElementById('unit-field').classList.toggle('hidden', createForm.elements.scope.value !== 'unit');
+                return;
+            }
+            for (const field of ['title','venue_name','venue_address','scope','visibility','description','category_id','unit_id']) {
+                if (createForm.elements[field]) createForm.elements[field].value = eventRecord[field] ?? '';
+            }
+            createForm.elements.starts_at.value = utcIsoToLocalDateTime(eventRecord.starts_at, organizationTimezone);
+            createForm.elements.ends_at.value = utcIsoToLocalDateTime(eventRecord.ends_at, organizationTimezone);
+            document.getElementById('unit-field').classList.toggle('hidden', eventRecord.scope !== 'unit');
+        };
+        if (createButton) createButton.addEventListener('click', () => { setEventFormMode(false); showPanel('create-panel'); });
+        document.querySelectorAll('.event-edit').forEach(button => button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                const result = await request(`/api/v1/events/${button.dataset.event}`);
+                setEventFormMode(true, result.data);
+                showPanel('create-panel');
+            } catch (error) {
+                showMessage(error.message, true);
+            } finally {
+                button.disabled = false;
+            }
+        }));
         const categoryButton = document.getElementById('open-categories');
         if (categoryButton) categoryButton.addEventListener('click', () => showPanel('categories-panel'));
         const scanButton = document.getElementById('open-scan');
@@ -298,13 +409,33 @@
         document.querySelectorAll('.panel-close').forEach(button => button.addEventListener('click', () => button.closest('section').classList.add('hidden')));
         document.getElementById('event-scope').addEventListener('change', event => document.getElementById('unit-field').classList.toggle('hidden', event.target.value !== 'unit'));
         document.getElementById('event-search').addEventListener('input', event => { const term = event.target.value.toLowerCase(); document.querySelectorAll('#event-rows tr[data-search]').forEach(row => row.classList.toggle('hidden', !row.dataset.search.includes(term))); });
-        document.getElementById('create-form').addEventListener('submit', async event => {
-            event.preventDefault(); const form = new FormData(event.currentTarget); const data = Object.fromEntries(form.entries());
-            if (!data.category_id) delete data.category_id; if (!data.unit_id) delete data.unit_id;
+        createForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const data = Object.fromEntries(form.entries());
+            data.category_id = data.category_id ? Number(data.category_id) : null;
+            data.unit_id = data.unit_id ? Number(data.unit_id) : null;
             data.starts_at = localDateTimeToUtcIso(data.starts_at, organizationTimezone);
             data.ends_at = localDateTimeToUtcIso(data.ends_at, organizationTimezone);
             data.timezone = organizationTimezone;
-            try { await request('/api/v1/events', 'POST', data); showMessage('Event draft created. Refreshing the event list.'); window.location.reload(); } catch (error) { showMessage(error.message, true); }
+            if (editingEventId && originalEventVisibility === 'public' && data.visibility === 'restricted'
+                && !confirm('Changing this event to Restricted will stop new public registrations. Existing registrations and issued passes will remain. Continue?')) return;
+            const submitButton = document.getElementById('event-form-submit');
+            submitButton.disabled = true;
+            try {
+                if (editingEventId) {
+                    await request(`/api/v1/events/${editingEventId}`, 'PUT', data);
+                    showMessage('Event updated successfully. Refreshing the event list.');
+                } else {
+                    await request('/api/v1/events', 'POST', data);
+                    showMessage('Event draft created. Refreshing the event list.');
+                }
+                window.location.reload();
+            } catch (error) {
+                showMessage(error.message, true);
+            } finally {
+                submitButton.disabled = false;
+            }
         });
         const categoryForm = document.getElementById('category-form');
         if (categoryForm) categoryForm.addEventListener('submit', async event => {
@@ -342,7 +473,13 @@
         document.querySelectorAll('.event-publish').forEach(button => button.addEventListener('click', async () => { if (!confirm('Publish this event?')) return; try { await request(`/api/v1/events/${button.dataset.event}/publish`, 'POST', {}); window.location.reload(); } catch (error) { showMessage(error.message, true); } }));
         let activeDetailsEvent = null;
         document.querySelectorAll('.event-details').forEach(button => button.addEventListener('click', () => {
+            if (!detailMode) {
+                window.location.href = `/organization/events/${button.dataset.event}`;
+                return;
+            }
             activeDetailsEvent = button.dataset.event;
+            const editProxy = document.querySelector(`.event-edit[data-event="${button.dataset.event}"]`);
+            document.getElementById('details-edit').classList.toggle('hidden', !editProxy);
             ['title','category','start','end','scope','status'].forEach(key => document.getElementById(`details-${key}`).textContent = button.dataset[key] || '—');
             document.getElementById('details-report').classList.toggle('hidden', button.dataset.report !== '1');
             document.getElementById('details-attendance').classList.toggle('hidden', !['1'].includes(button.dataset.attendanceAudit) && !['1'].includes(button.dataset.attendanceCorrect) && !['1'].includes(button.dataset.noShow));
@@ -350,6 +487,9 @@
             document.getElementById('details-report-content').classList.add('hidden');
             showPanel('event-details-panel');
         }));
+        document.getElementById('details-edit')?.addEventListener('click', () => {
+            document.querySelector(`.event-edit[data-event="${activeDetailsEvent}"]`)?.click();
+        });
         let activeAttendanceEvent = null;
         let attendancePage = 1;
         let attendanceLastPage = 1;
@@ -502,7 +642,14 @@
             if (!member) return;
             if (pickerId === 'event-invite-member-search') {
                 document.getElementById('selected-member-id').value = member.id;
-                document.getElementById('selected-member-label').textContent = `${member.name || 'Unnamed member'} · ${member.membership_number || ''}`;
+                const details = document.getElementById('selected-member-details');
+                const setMemberValue = (id, value) => { document.getElementById(id).textContent = value || 'Not available'; };
+                setMemberValue('selected-member-name', member.name);
+                setMemberValue('selected-member-number', member.membership_number);
+                setMemberValue('selected-member-email', member.email);
+                setMemberValue('selected-member-phone', member.phone);
+                setMemberValue('selected-member-unit', member.unit);
+                details.classList.remove('hidden');
             } else if (pickerId === 'event-audience-member-search') {
                 const action = prompt(`Add ${member.name || 'this member'} as include or exclude?`, 'include');
                 if (['include', 'exclude'].includes(action)) {
@@ -528,27 +675,168 @@
         document.addEventListener('member-search:cleared', event => {
             if (event.detail?.pickerId === 'event-invite-member-search') {
                 document.getElementById('selected-member-id').value = '';
-                document.getElementById('selected-member-label').textContent = '';
+                document.getElementById('selected-member-details').classList.add('hidden');
+                ['selected-member-name','selected-member-number','selected-member-email','selected-member-phone','selected-member-unit'].forEach(id => { document.getElementById(id).textContent = '—'; });
             }
         });
 
-        const loadInviteeTypes = async () => { const result = await request('/api/v1/events/invitee-types'); inviteeTypes = result.data || []; renderInviteeTypes(); };
-        const renderInviteeTypes = () => { const member = document.getElementById('participant-kind').value === 'member'; const available = inviteeTypes.filter(t => member ? t.slug === 'internal-member' : t.slug !== 'internal-member'); const select = document.getElementById('invitee-type'); select.innerHTML = available.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join(''); select.dispatchEvent(new Event('change')); };
+        const loadInviteeTypes = async (preferredTypeId = null) => {
+            const result = await request('/api/v1/events/invitee-types');
+            inviteeTypes = result.data || [];
+            renderInviteeTypes(preferredTypeId);
+        };
+        const renderInviteeTypes = (preferredTypeId = null) => {
+            const member = document.getElementById('participant-kind').value === 'member';
+            const available = inviteeTypes.filter(type => member ? type.slug === 'internal-member' : type.slug !== 'internal-member');
+            const select = document.getElementById('invitee-type');
+            select.innerHTML = available.map(type => `<option value="${type.id}">${escapeHtml(type.name)}</option>`).join('');
+            if (preferredTypeId && available.some(type => String(type.id) === String(preferredTypeId))) select.value = String(preferredTypeId);
+            select.dispatchEvent(new Event('change'));
+        };
         const loadAudienceOptions = async () => { const result = await request('/api/v1/events/audience/options'); const d = result.data; if (activeInviteScope === 'unit') { d.units = (d.units || []).filter(u => String(u.id) === String(activeInviteUnit)); d.committees = (d.committees || []).filter(c => String(c.unit_id) === String(activeInviteUnit)); } const guestUnit = document.getElementById('guest-unit'); guestUnit.innerHTML = '<option value="">Select unit</option>' + (d.units || []).map(u => `<option value="${u.id}">${escapeHtml(u.name)}</option>`).join(''); document.getElementById('invitee-type').dispatchEvent(new Event('change')); const type = document.getElementById('audience-type'); if (activeInviteScope === 'unit') [...type.options].filter(o => !['specific_unit','specific_unit_committee'].includes(o.value)).forEach(o => o.remove()); if (!d.committeeEnabled) [...type.options].filter(o => o.value.includes('committee') || o.value === 'specific_designation').forEach(o => o.remove()); type.dataset.options = JSON.stringify(d); };
         const fillAudienceSelection = () => { const type = document.getElementById('audience-type').value; const field = document.getElementById('audience-selection-field'); const select = document.getElementById('audience-selection-id'); const options = JSON.parse(document.getElementById('audience-type').dataset.options || '{}'); let items = []; if (type === 'specific_unit') items = options.units || []; if (type === 'specific_unit_committee') items = options.committees || []; if (type === 'specific_designation') items = options.designations || []; field.classList.toggle('hidden', !['specific_unit','specific_unit_committee','specific_designation'].includes(type)); select.innerHTML = items.map(i => `<option value="${i.id}">${escapeHtml(i.name)}</option>`).join(''); };
         document.getElementById('invitee-type').addEventListener('change', e => { const type = inviteeTypes.find(t => String(t.id) === e.target.value); const unitField = document.getElementById('guest-unit-field'); unitField.classList.toggle('hidden', type?.slug !== 'unit-guest'); document.getElementById('guest-unit').required = type?.slug === 'unit-guest'; });
-        document.getElementById('participant-kind').addEventListener('change', e => { renderInviteeTypes(); const member = e.target.value === 'member'; document.getElementById('member-invite-fields').classList.toggle('hidden', !member); document.getElementById('guest-invite-fields').classList.toggle('hidden', member); });
+        document.getElementById('participant-kind').addEventListener('change', event => {
+            renderInviteeTypes();
+            const member = event.target.value === 'member';
+            document.getElementById('member-invite-fields').classList.toggle('hidden', !member);
+            document.getElementById('guest-invite-fields').classList.toggle('hidden', member);
+            if (!member) {
+                document.getElementById('selected-member-id').value = '';
+                document.getElementById('selected-member-details').classList.add('hidden');
+                document.dispatchEvent(new CustomEvent('member-search:reset', {detail: {pickerId: 'event-invite-member-search'}}));
+            }
+        });
         document.getElementById('audience-type').addEventListener('change', fillAudienceSelection);
         document.getElementById('add-audience-selection').addEventListener('click', () => { const type = document.getElementById('audience-type').value; const id = document.getElementById('audience-selection-id').value; const options = JSON.parse(document.getElementById('audience-type').dataset.options || '{}'); const key = type === 'specific_unit' ? 'units' : type === 'specific_unit_committee' ? 'committees' : 'designations'; const found = (options[key] || []).find(x => String(x.id) === id); if (['specific_unit','specific_unit_committee','specific_designation'].includes(type) && !found) { showMessage('Select a valid group first.', true); return; } if (!audienceSelections.some(s => s.audience_type === type && String(s.selection_id || '') === String(id || ''))) audienceSelections.push({audience_type:type, selection_id:id ? Number(id) : null, label:found?.name || null}); renderAudienceSelections(); });
         document.getElementById('save-audience').addEventListener('click', async () => { try { await request(`/api/v1/events/${activeInviteEvent}/audience`, 'PUT', {selections:audienceSelections.map(({audience_type,selection_id})=>({audience_type,selection_id})),include_member_ids:audienceIncludes.map(m=>m.id),exclude_member_ids:audienceExcludes.map(m=>m.id)}); showMessage('Audience settings saved.'); await loadAudienceState(); } catch (error) { showMessage(error.message,true); } });
         const loadAudienceState = async () => { const result = await request(`/api/v1/events/${activeInviteEvent}/audience`); audienceSelections = (result.data.selections || []).map(s => ({audience_type:s.audience_type,selection_id:s.selection_id,label:null})); audienceIncludes = (result.data.includes || []).map(x => ({id:x.member_id,name:x.member?.user?.name || `Member ${x.member_id}`})); audienceExcludes = (result.data.excludes || []).map(x => ({id:x.member_id,name:x.member?.user?.name || `Member ${x.member_id}`})); renderAudienceSelections(); renderOverrides(); document.getElementById('audience-count').textContent = `${result.data.eligible_count} eligible member(s).`; };
-        document.getElementById('invite-audience').addEventListener('click', async () => { if (!confirm('Invite all eligible members? Existing invitees will be skipped.')) return; try { const result = await request(`/api/v1/events/${activeInviteEvent}/audience/invite`, 'POST', {}); showMessage(`${result.data.invited} invited; ${result.data.skipped.length} skipped.`); } catch (error) { showMessage(error.message,true); } });
-        document.getElementById('individual-invite-form').addEventListener('submit', async e => { e.preventDefault(); const form = new FormData(e.currentTarget); const data = Object.fromEntries(form.entries()); data.invitee_type_id = Number(data.invitee_type_id); if (data.participant_type === 'member') { data.member_id = Number(document.getElementById('selected-member-id').value); delete data.name; delete data.email; delete data.phone; if (!data.member_id) { showMessage('Select a member first.',true); return; } } else { delete data.member_id; } try { await request(`/api/v1/events/${activeInviteEvent}/participants`, 'POST', data); showMessage('Invitation recorded. You can issue the pass from the participant workflow.'); e.currentTarget.reset(); document.getElementById('selected-member-id').value = ''; document.getElementById('selected-member-label').textContent = ''; document.dispatchEvent(new CustomEvent('member-search:reset', {detail:{pickerId:'event-invite-member-search'}})); await loadInviteeTypes(); } catch (error) { showMessage(error.message,true); } });
-        const customTypeForm = document.getElementById('custom-type-form'); if (customTypeForm) customTypeForm.addEventListener('submit', async e => { e.preventDefault(); const form = new FormData(e.currentTarget); try { await request('/api/v1/events/invitee-types','POST',{name:form.get('name')}); await loadInviteeTypes(); e.currentTarget.reset(); showMessage('Custom invitee type created.'); } catch (error) { showMessage(error.message,true); } });
-        const loadParticipants = async () => { const result = await request(`/api/v1/events/${activeInviteEvent}/participants`); const rows = document.getElementById('participant-rows'); const data = result.data?.data || result.data || []; rows.innerHTML = data.length ? data.map(p => `<tr><td class="px-3 py-3">${escapeHtml(p.member?.user?.name || p.name || p.email || 'Member')}</td><td class="px-3 py-3">${escapeHtml(p.participant_type)}</td><td class="px-3 py-3">${escapeHtml(p.invitee_type?.name || p.invitee_type?.name || '-')}</td><td class="px-3 py-3">${escapeHtml(p.status)}</td><td class="px-3 py-3 text-right">${!p.pass && !['cancelled','declined'].includes(p.status) ? `<button type="button" class="issue-participant-pass rounded-md border px-2 py-1 text-xs" data-id="${p.id}">Issue pass</button>` : '<span class="text-xs text-gray-400">Pass issued</span>'} ${p.pass && p.pass.capacity > 1 ? `<button type="button" class="add-group-attendee ml-1 rounded-md border px-2 py-1 text-xs" data-pass="${p.pass.id}">Add group attendee</button>` : ''} ${!['cancelled','declined','attended'].includes(p.status) ? `<button type="button" class="cancel-participant ml-1 rounded-md border border-red-200 px-2 py-1 text-xs text-red-700" data-id="${p.id}">Cancel</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="px-3 py-5 text-center text-gray-500">No invitees found.</td></tr>'; rows.querySelectorAll('.issue-participant-pass').forEach(b => b.addEventListener('click', async () => { try { const issued = await request(`/api/v1/events/${activeInviteEvent}/participants/${b.dataset.id}/pass`,'POST',{}); showMessage(`Pass issued. Save this QR token securely: ${issued.data.token}`); await loadParticipants(); } catch (error) { showMessage(error.message,true); } })); rows.querySelectorAll('.cancel-participant').forEach(b => b.addEventListener('click', async () => { if (!confirm('Cancel this invitation?')) return; try { await request(`/api/v1/events/${activeInviteEvent}/participants/${b.dataset.id}/cancel`,'POST',{}); await loadParticipants(); } catch (error) { showMessage(error.message,true); } })); rows.querySelectorAll('.add-group-attendee').forEach(b => b.addEventListener('click', async () => { const name = prompt('Group attendee name'); if (!name) return; const email = prompt('Group attendee email (optional)') || null; try { await request(`/api/v1/events/${activeInviteEvent}/passes/${b.dataset.pass}/attendees`,'POST',{name,email}); showMessage('Group attendee added to the pass.'); } catch (error) { showMessage(error.message,true); } })); };
+        document.getElementById('invite-audience').addEventListener('click', async () => { if (!confirm('Invite all eligible members? Existing invitees will be skipped.')) return; try { const result = await request(`/api/v1/events/${activeInviteEvent}/audience/invite`, 'POST', {}); showMessage(`${result.data.invited} invited with individual passes issued; ${result.data.skipped.length} skipped.`); await loadParticipants(); } catch (error) { showMessage(error.message,true); } });
+        document.getElementById('individual-invite-form').addEventListener('submit', async event => {
+            event.preventDefault();
+            const invitationForm = event.currentTarget;
+            const form = new FormData(invitationForm);
+            const data = Object.fromEntries(form.entries());
+            data.invitee_type_id = Number(data.invitee_type_id);
+            if (data.participant_type === 'member') {
+                data.member_id = Number(document.getElementById('selected-member-id').value);
+                delete data.name;
+                delete data.email;
+                delete data.phone;
+                if (!data.member_id) { showMessage('Select a member first.', true); return; }
+            } else {
+                delete data.member_id;
+            }
+            try {
+                await request(`/api/v1/events/${activeInviteEvent}/participants`, 'POST', data);
+                showMessage(data.participant_type === 'member'
+                    ? 'Invitation recorded and an individual pass was issued.'
+                    : 'Invitation recorded. You can issue the guest pass from the participant list.');
+                await loadParticipants();
+                invitationForm.reset();
+                document.getElementById('selected-member-id').value = '';
+                document.getElementById('selected-member-details').classList.add('hidden');
+                ['selected-member-name','selected-member-number','selected-member-email','selected-member-phone','selected-member-unit'].forEach(id => { document.getElementById(id).textContent = '—'; });
+                document.dispatchEvent(new CustomEvent('member-search:reset', {detail: {pickerId: 'event-invite-member-search'}}));
+                await loadInviteeTypes();
+            } catch (error) {
+                showMessage(error.message, true);
+            }
+        });
+        const customTypeForm = document.getElementById('custom-type-form');
+        if (customTypeForm) customTypeForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const customTypeFormElement = event.currentTarget;
+            const form = new FormData(customTypeFormElement);
+            const submit = document.getElementById('custom-type-submit');
+            const feedback = document.getElementById('custom-type-feedback');
+            submit.disabled = true;
+            submit.textContent = 'Adding…';
+            feedback.classList.add('hidden');
+            try {
+                const response = await request('/api/v1/events/invitee-types', 'POST', {name: String(form.get('name') || '').trim()});
+                await loadInviteeTypes(document.getElementById('participant-kind').value === 'guest' ? response.data?.id : null);
+                customTypeFormElement.reset();
+                feedback.textContent = `“${response.data.name}” has been added. Select External guest to use it.`;
+                feedback.className = 'mt-2 text-xs text-green-700';
+                showMessage('Custom invitee type created.');
+            } catch (error) {
+                feedback.textContent = error.message || 'Unable to create invitee type.';
+                feedback.className = 'mt-2 text-xs text-red-700';
+                showMessage(error.message, true);
+            } finally {
+                submit.disabled = false;
+                submit.textContent = 'Add type';
+            }
+        });
+        let participantsPage = 1;
+        let participantsLastPage = 1;
+        const loadParticipants = async (page = 1) => {
+            const result = await request(`/api/v1/events/${activeInviteEvent}/participants?per_page=15&page=${page}`);
+            const rows = document.getElementById('participant-rows');
+            const data = Array.isArray(result.data) ? result.data : (result.data?.data || []);
+            participantsPage = Number(result.current_page || page);
+            participantsLastPage = Number(result.last_page || 1);
+            const pagination = document.getElementById('participant-pagination');
+            pagination.innerHTML = `<span>Page ${participantsPage} of ${participantsLastPage} · ${result.total ?? data.length} invitees</span><div class="flex gap-2"><button type="button" id="participants-prev" class="rounded border px-3 py-1.5" ${participantsPage <= 1 ? 'disabled' : ''}>Previous</button><button type="button" id="participants-next" class="rounded border px-3 py-1.5" ${participantsPage >= participantsLastPage ? 'disabled' : ''}>Next</button></div>`;
+            pagination.querySelector('#participants-prev')?.addEventListener('click', () => loadParticipants(participantsPage - 1));
+            pagination.querySelector('#participants-next')?.addEventListener('click', () => loadParticipants(participantsPage + 1));
+            rows.innerHTML = data.length ? data.map(p => `<tr>
+                <td class="px-3 py-3">${escapeHtml(p.member?.user?.name || p.name || p.email || 'Member')}</td>
+                <td class="px-3 py-3">${escapeHtml(p.participant_type)}</td>
+                <td class="px-3 py-3">${escapeHtml(p.invitee_type?.name || '-')}</td>
+                <td class="px-3 py-3">${escapeHtml(p.status)}</td>
+                <td class="px-3 py-3 text-right">
+                    ${p.pass && p.pass.status === 'active'
+                        ? `<button type="button" class="view-event-pass rounded-md border border-indigo-200 px-2 py-1 text-xs text-indigo-700" data-pass="${p.pass.id}">View / Print pass</button>`
+                        : (!p.pass && !['cancelled','declined'].includes(p.status)
+                            ? `<button type="button" class="issue-participant-pass rounded-md border px-2 py-1 text-xs" data-id="${p.id}">Issue pass</button>`
+                            : `<span class="text-xs text-gray-400">${p.pass ? escapeHtml(p.pass.status) : 'No pass'}</span>`)}
+                    ${p.pass && p.pass.capacity > 1 ? `<button type="button" class="add-group-attendee ml-1 rounded-md border px-2 py-1 text-xs" data-pass="${p.pass.id}">Add group attendee</button>` : ''}
+                    ${!['cancelled','declined','attended'].includes(p.status) ? `<button type="button" class="cancel-participant ml-1 rounded-md border border-red-200 px-2 py-1 text-xs text-red-700" data-id="${p.id}">Cancel</button>` : ''}
+                </td>
+            </tr>`).join('') : '<tr><td colspan="5" class="px-3 py-5 text-center text-gray-500">No invitees found.</td></tr>';
+
+            rows.querySelectorAll('.view-event-pass').forEach(button => button.addEventListener('click', () => {
+                window.open(`/api/v1/events/${activeInviteEvent}/passes/${button.dataset.pass}/print`, '_blank');
+            }));
+            rows.querySelectorAll('.issue-participant-pass').forEach(button => button.addEventListener('click', async () => {
+                try {
+                    await request(`/api/v1/events/${activeInviteEvent}/participants/${button.dataset.id}/pass`, 'POST', {});
+                    showMessage('Pass issued successfully.');
+                    await loadParticipants();
+                } catch (error) {
+                    showMessage(error.message, true);
+                }
+            }));
+            rows.querySelectorAll('.cancel-participant').forEach(button => button.addEventListener('click', async () => {
+                if (!confirm('Cancel this invitation?')) return;
+                try {
+                    await request(`/api/v1/events/${activeInviteEvent}/participants/${button.dataset.id}/cancel`, 'POST', {});
+                    await loadParticipants();
+                } catch (error) {
+                    showMessage(error.message, true);
+                }
+            }));
+            rows.querySelectorAll('.add-group-attendee').forEach(button => button.addEventListener('click', async () => {
+                const name = prompt('Group attendee name');
+                if (!name) return;
+                const email = prompt('Group attendee email (optional)') || null;
+                try {
+                    await request(`/api/v1/events/${activeInviteEvent}/passes/${button.dataset.pass}/attendees`, 'POST', {name, email});
+                    showMessage('Group attendee added to the pass.');
+                } catch (error) {
+                    showMessage(error.message, true);
+                }
+            }));
+        };
         document.getElementById('refresh-participants').addEventListener('click', () => loadParticipants().catch(error => showMessage(error.message,true)));
         document.querySelectorAll('.invite-tab').forEach(button => button.addEventListener('click', async () => { document.querySelectorAll('[id^="invite-tab-"]').forEach(el => el.classList.add('hidden')); document.getElementById(`invite-tab-${button.dataset.tab}`).classList.remove('hidden'); document.querySelectorAll('.invite-tab').forEach(b => b.className = 'invite-tab rounded-md border px-3 py-2 text-sm font-medium'); button.className = 'invite-tab rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white'; if (button.dataset.tab === 'participants') await loadParticipants(); if (button.dataset.tab === 'audience') await loadAudienceState(); }));
         document.querySelectorAll('.event-invite').forEach(button => button.addEventListener('click', async () => {
+            if (!detailMode) {
+                window.location.href = `/organization/events/${button.dataset.event}?tab=invitees`;
+                return;
+            }
             activeInviteEvent = button.dataset.event; activeInviteScope = button.dataset.scope || 'central'; activeInviteUnit = button.dataset.unit || null;
             document.getElementById('invite-event-id').value = activeInviteEvent;
             const panel = document.getElementById('invite-panel'); panel.setAttribute('aria-busy', 'true');
@@ -558,9 +846,28 @@
             catch (error) { showMessage(error.message,true); }
             finally { panel.setAttribute('aria-busy', 'false'); document.getElementById('invite-loading')?.remove(); }
         }));
-        const loadVolunteers = async () => { const eventId = document.getElementById('volunteer-event-id').value; const result = await request(`/api/v1/events/${eventId}/volunteers`); const active = (result.data || []).filter(v => v.status === 'active'); const list = document.getElementById('volunteer-list'); list.innerHTML = active.length ? active.map(v => `<div class="flex items-center justify-between gap-3 px-3 py-3"><div><div class="text-sm font-medium text-gray-900">${escapeHtml(v.user?.name || 'Member')}</div><div class="text-xs text-gray-500">${escapeHtml(v.user?.email || '')}</div></div><button type="button" class="revoke-volunteer rounded-md border border-red-200 px-2.5 py-1.5 text-xs text-red-700" data-user="${v.user_id}">Revoke</button></div>`).join('') : '<p class="px-3 py-5 text-sm text-gray-500">No active volunteers assigned.</p>'; list.querySelectorAll('.revoke-volunteer').forEach(b => b.addEventListener('click', async () => { if (!confirm('Revoke this volunteer assignment?')) return; try { await request(`/api/v1/events/${eventId}/volunteers/${b.dataset.user}`,'DELETE'); await loadVolunteers(); } catch (error) { showMessage(error.message,true); } }, '/volunteers/members/search')); };
+        let volunteersPage = 1;
+        let volunteersLastPage = 1;
+        const loadVolunteers = async (page = 1) => {
+            const eventId = document.getElementById('volunteer-event-id').value;
+            const result = await request(`/api/v1/events/${eventId}/volunteers?per_page=15&page=${page}`);
+            const active = (result.data || []).filter(v => v.status === 'active');
+            volunteersPage = Number(result.current_page || page);
+            volunteersLastPage = Number(result.last_page || 1);
+            const list = document.getElementById('volunteer-list');
+            list.innerHTML = active.length ? active.map(v => `<div class="flex items-center justify-between gap-3 px-3 py-3"><div><div class="text-sm font-medium text-gray-900">${escapeHtml(v.user?.name || 'Member')}</div><div class="text-xs text-gray-500">${escapeHtml(v.user?.email || '')}</div></div><button type="button" class="revoke-volunteer rounded-md border border-red-200 px-2.5 py-1.5 text-xs text-red-700" data-user="${v.user_id}">Revoke</button></div>`).join('') : '<p class="px-3 py-5 text-sm text-gray-500">No active volunteers assigned.</p>';
+            const pagination = document.getElementById('volunteer-pagination');
+            pagination.innerHTML = `<span>Page ${volunteersPage} of ${volunteersLastPage} · ${result.total ?? active.length} assignments</span><div class="flex gap-2"><button type="button" id="volunteers-prev" class="rounded border px-3 py-1.5" ${volunteersPage <= 1 ? 'disabled' : ''}>Previous</button><button type="button" id="volunteers-next" class="rounded border px-3 py-1.5" ${volunteersPage >= volunteersLastPage ? 'disabled' : ''}>Next</button></div>`;
+            pagination.querySelector('#volunteers-prev')?.addEventListener('click', () => loadVolunteers(volunteersPage - 1));
+            pagination.querySelector('#volunteers-next')?.addEventListener('click', () => loadVolunteers(volunteersPage + 1));
+            list.querySelectorAll('.revoke-volunteer').forEach(b => b.addEventListener('click', async () => { if (!confirm('Revoke this volunteer assignment?')) return; try { await request(`/api/v1/events/${eventId}/volunteers/${b.dataset.user}`,'DELETE'); await loadVolunteers(1); } catch (error) { showMessage(error.message,true); } }));
+        };
         document.getElementById('refresh-volunteers').addEventListener('click', () => loadVolunteers().catch(error => showMessage(error.message,true)));
         document.querySelectorAll('.event-volunteers').forEach(button => button.addEventListener('click', async () => {
+            if (!detailMode) {
+                window.location.href = `/organization/events/${button.dataset.event}?tab=volunteers`;
+                return;
+            }
             document.getElementById('volunteer-event-id').value = button.dataset.event;
             const panel = document.getElementById('volunteer-panel'); const list = document.getElementById('volunteer-list');
             list.innerHTML = '<p class="px-3 py-5 text-sm text-gray-500" role="status"><span class="inline-block mr-2 h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-indigo-600 align-middle"></span>Loading volunteers…</p>';
@@ -568,6 +875,26 @@
             try { await loadVolunteers(); } catch (error) { showMessage(error.message,true); list.innerHTML = '<p class="px-3 py-5 text-sm text-red-600">Unable to load volunteers. Please try again.</p>'; }
             finally { panel.setAttribute('aria-busy', 'false'); }
         }));
+
+        if (detailMode && detailEventId) {
+            const workspaceTabs = [...document.querySelectorAll('.workspace-tab')];
+            const activateWorkspaceTab = tab => {
+                workspaceTabs.forEach(item => {
+                    const active = item.dataset.workspaceTab === tab;
+                    item.classList.toggle('bg-indigo-600', active);
+                    item.classList.toggle('text-white', active);
+                    item.classList.toggle('font-semibold', active);
+                    item.classList.toggle('border', !active);
+                    item.classList.toggle('border-gray-300', !active);
+                    item.classList.toggle('text-gray-700', !active);
+                });
+                const selector = tab === 'details' ? '.event-details' : (tab === 'invitees' ? '.event-invite' : '.event-volunteers');
+                document.querySelector(`${selector}[data-event="${detailEventId}"]`)?.click();
+            };
+            workspaceTabs.forEach(tab => tab.addEventListener('click', () => activateWorkspaceTab(tab.dataset.workspaceTab)));
+            const initialTab = workspaceTabs.some(tab => tab.dataset.workspaceTab === requestedWorkspaceTab) ? requestedWorkspaceTab : 'details';
+            activateWorkspaceTab(initialTab);
+        }
 
     })();
     </script>

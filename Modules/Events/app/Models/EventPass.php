@@ -8,10 +8,10 @@ use Modules\Core\Models\Organization;
 
 class EventPass extends Model
 {
-    protected $hidden = ['token_hash'];
+    protected $hidden = ['token_hash', 'qr_artifact_path'];
 
     protected $fillable = [
-        'organization_id', 'event_id', 'event_participant_id', 'token_hash',
+        'organization_id', 'event_id', 'event_participant_id', 'token_hash', 'qr_artifact_path',
         'status', 'capacity', 'current_inside', 'issued_at', 'issued_by', 'revoked_at',
         'notification_delivery_status', 'notification_sent_at', 'notification_failed_at',
     ];

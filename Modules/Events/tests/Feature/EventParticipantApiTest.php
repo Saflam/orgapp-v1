@@ -5,6 +5,8 @@ namespace Modules\Events\Tests\Feature;
 use App\Models\OrganizationMembership;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Notification;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Permission;
@@ -31,6 +33,9 @@ class EventParticipantApiTest extends TestCase
             'app.deployment_mode' => 'multi',
             'app.organization_base_domain' => 'example.test',
         ]);
+        Notification::fake();
+        Queue::fake();
+        Storage::fake('local');
     }
 
     public function test_authorized_user_can_invite_an_organization_member(): void
@@ -47,7 +52,9 @@ class EventParticipantApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.participant_type', 'member')
             ->assertJsonPath('data.member_id', $member->id)
-            ->assertJsonPath('data.status', 'invited');
+            ->assertJsonPath('data.status', 'invited')
+            ->assertJsonPath('data.pass.status', 'active')
+            ->assertJsonPath('data.pass.capacity', 1);
 
         $this->assertDatabaseHas('event_participants', [
             'organization_id' => $organization->id,
@@ -56,6 +63,10 @@ class EventParticipantApiTest extends TestCase
             'participant_type' => 'member',
             'status' => 'invited',
         ]);
+        $pass = EventPass::query()->where('event_id', $event->id)->whereHas('participant', fn ($query) => $query->where('member_id', $member->id))->firstOrFail();
+        $this->assertSame('active', $pass->status);
+        $this->assertNotEmpty($pass->qr_artifact_path);
+        $this->assertTrue(Storage::disk('local')->exists($pass->qr_artifact_path));
     }
 
     public function test_authorized_user_can_invite_a_guest(): void

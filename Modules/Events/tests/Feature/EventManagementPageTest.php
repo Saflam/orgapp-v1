@@ -92,7 +92,7 @@ class EventManagementPageTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get('http://'.$organization->slug.'.example.test/organization/events')
+            ->get('http://'.$organization->slug.'.example.test/organization/events?tab=completed')
             ->assertOk()
             ->assertSee('Attendance management')
             ->assertSee('Scan history')
@@ -128,6 +128,87 @@ class EventManagementPageTest extends TestCase
         $this->actingAs($user)
             ->get('http://'.$organization->slug.'.example.test/organization/events')
             ->assertForbidden();
+    }
+
+
+
+    public function test_event_list_is_split_into_upcoming_completed_and_cancelled_tabs_with_pagination(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+
+        foreach (range(1, 17) as $number) {
+            Event::query()->create([
+                'organization_id' => $organization->id,
+                'created_by' => $user->id,
+                'title' => 'Upcoming Event '.$number,
+                'starts_at' => now()->addDays($number),
+                'ends_at' => now()->addDays($number)->addHours(2),
+                'timezone' => 'Asia/Kolkata',
+                'scope' => 'central',
+                'visibility' => 'public',
+                'status' => 'draft',
+            ]);
+        }
+
+        Event::query()->create([
+            'organization_id' => $organization->id,
+            'created_by' => $user->id,
+            'title' => 'Completed Event',
+            'starts_at' => now()->subDays(3),
+            'ends_at' => now()->subDays(3)->addHours(2),
+            'timezone' => 'Asia/Kolkata',
+            'scope' => 'central',
+            'visibility' => 'public',
+            'status' => 'published',
+            'published_at' => now()->subDays(4),
+        ]);
+
+        $this->actingAs($user)
+            ->get('http://'.$organization->slug.'.example.test/organization/events')
+            ->assertOk()
+            ->assertSee('Upcoming')
+            ->assertSee('Completed')
+            ->assertSee('Showing 1–15 of 17 events')
+            ->assertSee('Upcoming Event 1')
+            ->assertDontSee('Completed Event');
+
+        $this->actingAs($user)
+            ->get('http://'.$organization->slug.'.example.test/organization/events?tab=completed')
+            ->assertOk()
+            ->assertSee('Completed Event')
+            ->assertDontSee('Upcoming Event 1');
+    }
+
+    public function test_event_workspace_page_loads_selected_event_and_three_management_tabs_when_authorized(): void
+    {
+        [$organization, $user] = $this->authorizedUser([
+            'events.view',
+            'events.invitations.send',
+            'events.volunteers.manage',
+        ]);
+
+        $event = Event::query()->create([
+            'organization_id' => $organization->id,
+            'created_by' => $user->id,
+            'title' => 'Workspace Event',
+            'starts_at' => now()->addDays(2),
+            'ends_at' => now()->addDays(2)->addHours(2),
+            'timezone' => 'Asia/Kolkata',
+            'scope' => 'central',
+            'visibility' => 'restricted',
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get('http://'.$organization->slug.'.example.test/organization/events/'.$event->id)
+            ->assertOk()
+            ->assertSee('Workspace Event')
+            ->assertSee('Back to events')
+            ->assertSee('data-workspace-tab="details"', false)
+            ->assertSee('data-workspace-tab="invitees"', false)
+            ->assertSee('data-workspace-tab="volunteers"', false)
+            ->assertSee('id="event-list-section"', false);
     }
 
     private function authorizedUser(string|array $permissions = 'events.view'): array

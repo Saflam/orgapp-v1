@@ -20,14 +20,63 @@ class EventManagementPageController extends Controller
         AuthorizationService $authorization,
         EventManagementService $events,
     ) {
+        return $this->renderPage($request, $currentOrganization, $authorization, $events);
+    }
+
+    public function show(
+        Request $request,
+        int $event,
+        CurrentOrganization $currentOrganization,
+        AuthorizationService $authorization,
+        EventManagementService $events,
+    ) {
+        return $this->renderPage($request, $currentOrganization, $authorization, $events, $event);
+    }
+
+    private function renderPage(
+        Request $request,
+        CurrentOrganization $currentOrganization,
+        AuthorizationService $authorization,
+        EventManagementService $events,
+        ?int $selectedEventId = null,
+    ) {
         $organization = $currentOrganization->get();
         abort_unless($organization instanceof Organization, 404, 'Organization not found.');
 
-        $visibleEvents = $events->queryVisibleTo($organization, $request->user(), 'events.view')
-            ->with(['category:id,name', 'unit:id,name'])
-            ->orderByDesc('starts_at')
-            ->limit(100)
-            ->get();
+        $visibleQuery = $events->queryVisibleTo($organization, $request->user(), 'events.view')
+            ->with(['category:id,name', 'unit:id,name']);
+
+        $selectedEvent = null;
+        $activeTab = in_array($request->query('tab'), ['upcoming', 'completed', 'cancelled'], true)
+            ? $request->query('tab')
+            : 'upcoming';
+
+        if ($selectedEventId !== null) {
+            $selectedEvent = (clone $visibleQuery)->whereKey($selectedEventId)->firstOrFail();
+            $visibleEvents = collect([$selectedEvent]);
+        } else {
+            $listQuery = clone $visibleQuery;
+
+            if ($activeTab === 'upcoming') {
+                $listQuery->where(function ($query): void {
+                    $query->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+                })->where('status', '!=', 'cancelled');
+            } elseif ($activeTab === 'completed') {
+                $listQuery->whereNotNull('ends_at')
+                    ->where('ends_at', '<', now())
+                    ->where('status', '!=', 'cancelled');
+            } else {
+                $listQuery->where('status', 'cancelled');
+            }
+
+            $listQuery = $activeTab === 'upcoming'
+                ? $listQuery->orderBy('starts_at')
+                : $listQuery->orderByDesc('starts_at');
+
+            $visibleEvents = $listQuery
+                ->paginate(15)
+                ->withQueryString();
+        }
 
         $units = Unit::query()
             ->where('organization_id', $organization->id)
@@ -139,6 +188,9 @@ class EventManagementPageController extends Controller
 
         return view('events::index', [
             'events' => $visibleEvents,
+            'detailMode' => $selectedEvent !== null,
+            'selectedEvent' => $selectedEvent,
+            'activeTab' => $activeTab,
             'organization' => $organization,
             'units' => $units,
             'categories' => $categories,
