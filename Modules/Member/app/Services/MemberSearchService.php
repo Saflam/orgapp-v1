@@ -39,14 +39,20 @@ class MemberSearchService
                     ->orWhere('membership_number', 'like', '%-' . $sequence);
             });
         } elseif (preg_match('/^[A-Za-z]+-\\d{4}$/', $term) === 1) {
-            $query->where('membership_number', $term);
+            // Do not depend on the database column collation for case handling.
+            // Local SQLite and production MySQL may have different LIKE semantics.
+            $query->whereRaw('LOWER(membership_number) = ?', [mb_strtolower($term)]);
         } else {
-            $query->where(function ($members) use ($term): void {
-                $members->where('membership_number', 'like', '%' . $term . '%')
-                    ->orWhereHas('user', function ($user) use ($term): void {
-                        $user->where('name', 'like', '%' . $term . '%')
-                            ->orWhere('email', 'like', '%' . $term . '%')
-                            ->orWhere('phone', 'like', '%' . $term . '%');
+            $searchTerm = mb_strtolower($term);
+
+            $query->where(function ($members) use ($searchTerm): void {
+                $pattern = '%' . $searchTerm . '%';
+
+                $members->whereRaw('LOWER(membership_number) LIKE ?', [$pattern])
+                    ->orWhereHas('user', function ($user) use ($pattern): void {
+                        $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                            ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                            ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
                     });
             });
         }

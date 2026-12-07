@@ -53,6 +53,14 @@ class MemberSearchServiceTest extends TestCase
         );
         $this->assertSame(
             [$matching->id],
+            $service->search($organization->id, 'safeer', 10)->modelKeys(),
+        );
+        $this->assertSame(
+            [$matching->id],
+            $service->search($organization->id, 'JONATHAN SAFEER', 10)->modelKeys(),
+        );
+        $this->assertSame(
+            [$matching->id],
             $service->search($organization->id, 'safeer@example', 10)->modelKeys(),
         );
         $this->assertSame(
