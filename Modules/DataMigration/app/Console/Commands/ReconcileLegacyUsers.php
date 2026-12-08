@@ -169,7 +169,7 @@ class ReconcileLegacyUsers extends Command
         // Email is used only to repair an absent mapping. A conflicting legacy
         // mapping is never silently reassigned to another target account.
         if ($email !== '') {
-            $targetUser = DB::table('users')->where('email', $email)->first();
+            $targetUser = DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($email)])->first();
         }
 
         if ($targetUser !== null) {
@@ -225,7 +225,7 @@ class ReconcileLegacyUsers extends Command
                 throw new \RuntimeException('A conflicting legacy user mapping was created concurrently.');
             }
 
-            $targetUser = $email !== '' ? DB::table('users')->where('email', $email)->lockForUpdate()->first() : null;
+            $targetUser = $email !== '' ? DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($email)])->lockForUpdate()->first() : null;
             if ($targetUser !== null) {
                 $this->saveMapping($run, $organizationId, $connection, $sourceId, (string) $targetUser->id);
                 $this->ensureOrganizationMembership((int) $targetUser->id, $organizationId, $source, false);

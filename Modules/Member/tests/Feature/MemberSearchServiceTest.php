@@ -7,6 +7,8 @@ use App\Models\User;
 use Modules\Core\Models\Organization;
 use Modules\Member\Models\Member;
 use Modules\Member\Services\MemberSearchService;
+use Modules\Member\Models\Membership;
+use Modules\Member\Models\MembershipType;
 use Tests\TestCase;
 
 class MemberSearchServiceTest extends TestCase
@@ -18,6 +20,13 @@ class MemberSearchServiceTest extends TestCase
         $organization = Organization::factory()->create();
         $otherOrganization = Organization::factory()->create();
 
+        $membershipType = MembershipType::create([
+            'organization_id' => $organization->id,
+            'name' => 'Regular',
+            'code' => 'REG',
+            'is_active' => true,
+        ]);
+
         $matching = Member::factory()->forOrganization($organization)->forUser(
             User::factory()->create([
                 'name' => 'Jonathan Safeer',
@@ -25,6 +34,12 @@ class MemberSearchServiceTest extends TestCase
                 'phone' => '+96555123456',
             ])
         )->create(['membership_number' => 'SAA-0123']);
+
+        $matching->memberships()->create([
+            'membership_type_id' => $membershipType->id,
+            'starts_at' => now()->toDateString(),
+            'status' => 'active',
+        ]);
 
         Member::factory()->forOrganization($otherOrganization)->forUser(
             User::factory()->create([

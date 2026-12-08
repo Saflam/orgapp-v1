@@ -122,6 +122,35 @@ class ReconcileLegacyUsersTest extends TestCase
         ]);
     }
 
+    public function test_it_matches_existing_accounts_case_insensitively_by_email(): void
+    {
+        $organization = Organization::factory()->create();
+        $existing = User::factory()->create(['email' => 'existing.member@example.test']);
+        $legacy = DB::connection('legacy');
+        $legacy->table('users')->insert([
+            'id' => 905,
+            'name' => 'Existing Member',
+            'email' => 'EXISTING.MEMBER@example.test',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $legacy->table('members')->insert(['id' => 905, 'user_id' => 905, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->artisan('datamigration:reconcile-legacy-users', [
+            'organization_id' => $organization->id,
+            '--execute' => true,
+        ])->assertExitCode(0);
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseHas('data_migration_mappings', [
+            'organization_id' => $organization->id,
+            'source_connection' => 'legacy',
+            'source_table' => 'users',
+            'source_id' => '905',
+            'target_id' => (string) $existing->id,
+        ]);
+    }
+
     public function test_dry_run_does_not_create_users_or_mappings(): void
     {
         $organization = Organization::factory()->create();

@@ -21,6 +21,11 @@ class MemberSearchService
 
         $query = Member::query()
             ->where('organization_id', $organizationId)
+            ->whereNotNull('membership_number')
+            ->whereRaw("TRIM(membership_number) <> ''")
+            ->whereHas('memberships', function ($membership): void {
+                $membership->where('status', 'active');
+            })
             ->whereHas('user.organizationMemberships', function ($membership) use ($organizationId): void {
                 $membership->where('organization_id', $organizationId)
                     ->where('status', 'active');

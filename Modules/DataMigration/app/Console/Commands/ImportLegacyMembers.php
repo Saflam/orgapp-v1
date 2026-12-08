@@ -39,6 +39,10 @@ class ImportLegacyMembers extends Command
         'imported_members' => 0,
         'would_import_members' => 0,
         'imported_users' => 0,
+        'reused_users' => 0,
+        'would_reuse_users' => 0,
+        'would_create_users' => 0,
+        'identity_conflicts' => 0,
         'imported_memberships' => 0,
         'imported_details' => 0,
         'skipped_existing' => 0,
@@ -69,7 +73,7 @@ class ImportLegacyMembers extends Command
                 }
             }
 
-            foreach (['users', 'user_details', 'members', 'memberships', 'membership_types', 'units'] as $table) {
+            foreach (['users', 'user_details', 'members', 'memberships', 'membership_types', 'units', 'organization_memberships', 'user_phone_numbers', 'user_emergency_contacts', 'user_addresses', 'user_identifications', 'identification_types', 'member_dependants', 'member_dependant_identifications'] as $table) {
                 if (! Schema::hasTable($table)) {
                     throw new \RuntimeException("Saflivo table [{$table}] is missing. Run Saflivo migrations first.");
                 }
@@ -111,7 +115,8 @@ class ImportLegacyMembers extends Command
             $this->line("Processed {$this->counts['processed']} / {$this->counts['source_members']}");
         }, 'id');
 
-        $status = $this->counts['failed'] > 0 ? 'completed_with_issues' : 'completed';
+        $hasIssues = $this->counts['failed'] > 0 || $this->counts['identity_conflicts'] > 0;
+        $status = $hasIssues ? 'completed_with_issues' : 'completed';
         $this->run->update([
             'status' => $status,
             'summary' => $this->counts,
@@ -124,13 +129,13 @@ class ImportLegacyMembers extends Command
 
         if ($this->dryRun) {
             $this->components->warn('Dry run only. No user/member/membership/detail records were written. Migration run and issue tracking records were written.');
-        } elseif ($this->counts['failed'] > 0) {
+        } elseif ($hasIssues) {
             $this->components->warn('Import finished with errors. Review data_migration_issues before proceeding.');
         } else {
             $this->components->success('Member import completed.');
         }
 
-        return $this->counts['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+        return $hasIssues ? self::FAILURE : self::SUCCESS;
     }
 
     private function ensureMembershipTypes(): void
@@ -168,6 +173,27 @@ class ImportLegacyMembers extends Command
         }
 
         if ($this->dryRun) {
+            $mappedUserId = $this->mappedTargetId('users', $sourceUserId);
+            if ($mappedUserId !== null) {
+                if (! DB::table('users')->where('id', $mappedUserId)->exists()) {
+                    $this->counts['identity_conflicts']++;
+                    $this->issue((string) $sourceMember->id, 'stale_user_mapping', "Existing mapping for legacy user [{$sourceUserId}] points to a missing Saflivo user.");
+                    return;
+                }
+                $this->counts['would_reuse_users']++;
+            } else {
+                $resolution = $this->resolveExistingUser($user, $sourceUserId);
+                if ($resolution['conflict']) {
+                    $this->counts['identity_conflicts']++;
+                    $this->issue((string) $sourceMember->id, $resolution['code'], $resolution['message']);
+                    return;
+                }
+                if ($resolution['user_id'] !== null) {
+                    $this->counts['would_reuse_users']++;
+                } else {
+                    $this->counts['would_create_users']++;
+                }
+            }
             $this->counts['would_import_members']++;
             return;
         }
@@ -175,11 +201,30 @@ class ImportLegacyMembers extends Command
         DB::transaction(function () use ($sourceMember, $user, $sourceUserId): void {
             $targetUserId = $this->mappedTargetId('users', $sourceUserId);
 
-            if (! $targetUserId) {
-                $targetUserId = $this->createUser($user);
-                $this->saveMapping('users', $sourceUserId, 'users', (string) $targetUserId);
-                $this->counts['imported_users']++;
+            if ($targetUserId && ! DB::table('users')->where('id', $targetUserId)->exists()) {
+                throw new \RuntimeException("Existing user mapping for legacy user [{$sourceUserId}] points to a missing Saflivo user.");
             }
+
+            if (! $targetUserId) {
+                $resolution = $this->resolveExistingUser($user, $sourceUserId);
+                if ($resolution['conflict']) {
+                    $this->counts['identity_conflicts']++;
+                    $this->issue((string) $sourceMember->id, $resolution['code'], $resolution['message']);
+                    return;
+                }
+
+                if ($resolution['user_id'] !== null) {
+                    $targetUserId = (int) $resolution['user_id'];
+                    $this->counts['reused_users']++;
+                } else {
+                    $targetUserId = $this->createUser($user);
+                    $this->counts['imported_users']++;
+                }
+
+                $this->saveMapping('users', $sourceUserId, 'users', (string) $targetUserId);
+            }
+
+            $this->ensureOrganizationMembership($targetUserId, $user);
 
             $unitId = $this->mappedTargetId('member_units', (string) ($this->legacy->table('member_details')->where('user_id', $sourceUserId)->value('member_unit_id') ?? ''));
 
@@ -236,6 +281,9 @@ class ImportLegacyMembers extends Command
 
             if ($legacyDetail) {
                 $this->importDetails($targetUserId, $legacyDetail);
+                $this->importContactAndAddressData($targetUserId, $user, $legacyDetail);
+                $this->importIdentifications($targetUserId, $legacyDetail);
+                $this->importDependants($sourceUserId, (int) $targetMemberId);
             }
 
             if ($legacyMembership) {
@@ -244,12 +292,91 @@ class ImportLegacyMembers extends Command
         }, 3);
     }
 
+    /**
+     * Resolve an unmapped legacy identity without merging on weak identifiers.
+     * Exact normalized email is the only automatic identity match.
+     */
+    private function resolveExistingUser(object $legacyUser, string $legacyId): array
+    {
+        $email = trim((string) ($legacyUser->email ?? ''));
+        $phone = trim((string) ($legacyUser->phone ?? ''));
+
+        if ($email !== '') {
+            $targetUser = $this->findUserByEmail($email);
+            if ($targetUser !== null) {
+                $claimed = DataMigrationMapping::query()
+                    ->where('organization_id', $this->organizationId)
+                    ->where('target_table', 'users')
+                    ->where('target_id', (string) $targetUser->id)
+                    ->where(function ($query) use ($legacyId): void {
+                        $query->where('source_connection', '!=', $this->connectionName)
+                            ->orWhere('source_table', '!=', 'users')
+                            ->orWhere('source_id', '!=', $legacyId);
+                    })
+                    ->exists();
+
+                if ($claimed) {
+                    return [
+                        'user_id' => null,
+                        'conflict' => true,
+                        'code' => 'legacy_user_email_mapping_conflict',
+                        'message' => "Email [{$email}] belongs to a Saflivo user already mapped to a different legacy identity.",
+                    ];
+                }
+
+                return ['user_id' => (int) $targetUser->id, 'conflict' => false, 'code' => null, 'message' => null];
+            }
+        }
+
+        if ($phone !== '' && DB::table('users')->where('phone', $phone)->exists()) {
+            return [
+                'user_id' => null,
+                'conflict' => true,
+                'code' => 'legacy_user_phone_conflict',
+                'message' => "Phone [{$phone}] already belongs to a Saflivo account, but no exact email match was found. Manual identity review is required.",
+            ];
+        }
+
+        return ['user_id' => null, 'conflict' => false, 'code' => null, 'message' => null];
+    }
+
+    private function findUserByEmail(string $email): ?object
+    {
+        return DB::table('users')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim($email))])
+            ->first();
+    }
+
+    private function ensureOrganizationMembership(int $userId, object $legacyUser): void
+    {
+        $membership = DB::table('organization_memberships')
+            ->where('organization_id', $this->organizationId)
+            ->where('user_id', $userId)
+            ->first();
+
+        if ($membership === null) {
+            DB::table('organization_memberships')->insert([
+                'organization_id' => $this->organizationId,
+                'user_id' => $userId,
+                'status' => 'active',
+                'joined_at' => $legacyUser->created_at ?? now(),
+                'metadata' => json_encode(['source' => 'legacy_member_import'], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
+
     private function createUser(object $legacyUser): int
     {
         $legacyId = (string) $legacyUser->id;
         $email = trim((string) ($legacyUser->email ?? ''));
-        if ($email === '' || DB::table('users')->where('email', $email)->exists()) {
+        if ($email === '') {
             $email = "legacy-{$legacyId}@import.invalid";
+        }
+
+        if ($this->findUserByEmail($email) !== null) {
+            throw new \RuntimeException("Email [{$email}] became unavailable during import; no duplicate account was created.");
         }
 
         $phone = trim((string) ($legacyUser->phone ?? ''));
@@ -295,6 +422,108 @@ class ImportLegacyMembers extends Command
             ]
         );
         $this->counts['imported_details']++;
+    }
+
+    private function importContactAndAddressData(int $userId, object $legacyUser, object $detail): void
+    {
+        $phone = trim((string) ($legacyUser->phone ?? ''));
+        $callingCode = preg_replace('/\D+/', '', (string) ($legacyUser->calling_code ?? ''));
+        if ($phone !== '') {
+            $e164 = '+' . ($callingCode !== '' ? $callingCode : '') . preg_replace('/\D+/', '', $phone);
+            DB::table('user_phone_numbers')->updateOrInsert(
+                ['user_id' => $userId, 'type' => 'mobile', 'phone_e164' => $e164],
+                ['label' => 'Legacy primary phone', 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]
+            );
+        }
+
+        $whatsapp = trim((string) ($detail->whatsapp ?? ''));
+        if ($whatsapp !== '') {
+            $code = preg_replace('/\D+/', '', (string) ($detail->whatsapp_code ?? ''));
+            $e164 = '+' . $code . preg_replace('/\D+/', '', $whatsapp);
+            DB::table('user_phone_numbers')->updateOrInsert(
+                ['user_id' => $userId, 'type' => 'whatsapp', 'phone_e164' => $e164],
+                ['label' => 'Legacy WhatsApp', 'is_primary' => false, 'created_at' => now(), 'updated_at' => now()]
+            );
+            DB::table('user_details')->where('user_id', $userId)->update([
+                'whatsapp' => $whatsapp, 'whatsapp_calling_code' => $code, 'updated_at' => now(),
+            ]);
+        }
+
+        $emergency = trim((string) ($detail->emergency_phone ?? ''));
+        if ($emergency !== '') {
+            $code = preg_replace('/\D+/', '', (string) ($detail->emergency_phone_code ?? ''));
+            DB::table('user_emergency_contacts')->updateOrInsert(
+                ['user_id' => $userId, 'phone_e164' => '+' . $code . preg_replace('/\D+/', '', $emergency)],
+                ['contact_name' => 'Legacy emergency contact', 'is_primary' => true, 'created_at' => now(), 'updated_at' => now()]
+            );
+        }
+
+        foreach ([['member_local_addresses', 'local'], ['member_permanent_addresses', 'permanent']] as [$table, $type]) {
+            if (! $this->legacy->getSchemaBuilder()->hasTable($table)) continue;
+            $query = $this->legacy->table($table)->where('user_id', $detail->user_id);
+            if ($table === 'member_local_addresses' && $this->legacy->getSchemaBuilder()->hasColumn($table, 'deleted_at')) $query->whereNull('deleted_at');
+            foreach ($query->get() as $address) {
+                $line1 = trim(implode(' ', array_filter([$address->line_1 ?? null, $address->building ?? null, $address->flat ?? null, $address->floor ?? null])));
+                $line2 = trim((string) ($address->line_2 ?? ''));
+                if ($line1 === '') continue;
+                $metadata = ['legacy_address_id' => $address->id ?? null, 'governorate' => $address->governorate ?? null, 'district' => $address->district ?? null];
+                $exists = DB::table('user_addresses')->where('user_id', $userId)->where('address_type', $type)->where('address_line_1', $line1)->exists();
+                if (! $exists) DB::table('user_addresses')->insert([
+                    'user_id' => $userId, 'address_type' => $type, 'address_line_1' => $line1,
+                    'address_line_2' => $line2 ?: null, 'locality' => $address->district ?? $address->governorate ?? null,
+                    'city' => $address->city ?? null, 'state' => $address->region ?? null,
+                    'postal_code' => $address->zip ?? null, 'country' => $address->country ?? null,
+                    'is_primary' => true, 'metadata' => json_encode($metadata), 'created_at' => $address->created_at ?? now(), 'updated_at' => now(),
+                ]);
+                if ($type === 'permanent' && ! empty($address->contact)) {
+                    DB::table('user_details')->where('user_id', $userId)->update(['home_contact' => $address->contact, 'home_contact_country_iso2' => strtoupper(substr((string) ($address->country ?? '') === 'India' ? 'IN' : '', 0, 2)) ?: null, 'updated_at' => now()]);
+                }
+            }
+        }
+    }
+
+    private function importIdentifications(int $userId, object $detail): void
+    {
+        $types = DB::table('identification_types')->pluck('id', 'code');
+        foreach ([['civil_id', 'civil_id', null], ['passport', 'passport_no', 'passport_expiry']] as [$code, $numberField, $expiryField]) {
+            $number = trim((string) ($detail->{$numberField} ?? ''));
+            if ($number === '' || ! isset($types[$code])) continue;
+            DB::table('user_identifications')->updateOrInsert(
+                ['user_id' => $userId, 'identification_type_id' => $types[$code]],
+                ['identification_number' => $number, 'expires_at' => $expiryField ? ($detail->{$expiryField} ?: null) : null,
+                 'metadata' => json_encode(['source' => 'legacy_import', 'proof_documents_present' => ! empty($detail->photo_passport_front) || ! empty($detail->photo_passport_back)]),
+                 'created_at' => now(), 'updated_at' => now()]
+            );
+        }
+    }
+
+    private function importDependants(string $legacyUserId, int $memberId): void
+    {
+        if (! $this->legacy->getSchemaBuilder()->hasTable('member_dependents')) return;
+        $types = DB::table('identification_types')->pluck('id', 'code');
+        foreach ($this->legacy->table('member_dependents')->where('parent_user_id', $legacyUserId)->get() as $dependent) {
+            $name = preg_split('/\s+/', trim((string) $dependent->name), 3) ?: [];
+            $dependantId = DB::table('member_dependants')->insertGetId([
+                'organization_id' => $this->organizationId, 'first_name' => $name[0] ?? 'Dependent',
+                'middle_name' => $name[1] ?? null, 'last_name' => $name[2] ?? null,
+                'date_of_birth' => $dependent->dob ?? null, 'gender' => $dependent->gender ?? null,
+                'metadata' => json_encode(['legacy_dependent_id' => (string) $dependent->id, 'legacy_parent_member_id' => $memberId,
+                    'relationship' => $dependent->type ?? null, 'email' => $dependent->email ?? null,
+                    'phone' => $dependent->phone ?? null, 'calling_code' => $dependent->calling_code ?? null,
+                    'blood_group' => $dependent->blood_group ?? null, 'avatar' => $dependent->avatar ?? null]),
+                'created_at' => $dependent->created_at ?? now(), 'updated_at' => now(),
+            ]);
+            foreach ([['civil_id', 'civil_id', null], ['passport', 'passport_no', 'passport_expiry']] as [$code, $field, $expiry]) {
+                $number = trim((string) ($dependent->{$field} ?? ''));
+                if ($number === '' || ! isset($types[$code])) continue;
+                DB::table('member_dependant_identifications')->insert([
+                    'dependant_id' => $dependantId, 'identification_type_id' => $types[$code],
+                    'identification_number' => $number, 'expires_at' => $expiry ? ($dependent->{$expiry} ?: null) : null,
+                    'metadata' => json_encode(['source' => 'legacy_import', 'legacy_dependent_id' => (string) $dependent->id]),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+        }
     }
 
     private function importMembership(int $memberId, object $legacyMembership): void
