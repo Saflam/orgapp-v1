@@ -28,6 +28,10 @@ class NewsServiceProvider extends ModuleServiceProvider
             return $registry;
         });
 
+        $this->app->afterResolving(\Modules\Core\Services\PublicHomepageContentRegistry::class, function ($registry): void {
+            $registry->register('news', new \Modules\News\Services\PublicNewsHomepageProvider(app(\Modules\News\Services\NewsMediaService::class)));
+        });
+
         $this->app->afterResolving(PermissionRegistry::class, function (PermissionRegistry $registry): void {
             $registry->registerProvider(new NewsPermissionProvider());
         });

@@ -50,6 +50,11 @@ class CoreServiceProvider extends ModuleServiceProvider
         $this->mergeConfigFrom(module_path($this->name, 'config/whatsapp.php'), 'core.whatsapp');
 
         $this->app->singleton(
+            \Modules\Core\Services\PublicHomepageContentRegistry::class,
+            fn () => new \Modules\Core\Services\PublicHomepageContentRegistry(),
+        );
+
+        $this->app->singleton(
             \Modules\Core\Services\NavigationRegistry::class,
             fn () => new \Modules\Core\Services\NavigationRegistry(),
         );

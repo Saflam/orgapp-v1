@@ -28,6 +28,10 @@ class BannerServiceProvider extends ModuleServiceProvider
             return $registry;
         });
 
+        $this->app->afterResolving(\Modules\Core\Services\PublicHomepageContentRegistry::class, function ($registry): void {
+            $registry->register('banners', new \Modules\Banners\Services\PublicBannersHomepageProvider(app(\Modules\Banners\Services\BannerMediaService::class)));
+        });
+
         $this->app->afterResolving(PermissionRegistry::class, function (PermissionRegistry $registry): void {
             $registry->registerProvider(new BannerPermissionProvider());
         });

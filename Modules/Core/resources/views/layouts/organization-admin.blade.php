@@ -77,7 +77,7 @@
                 <a class="nav-link {{ request()->routeIs('core.organizations.create') ? 'active' : '' }}" href="{{ route('core.organizations.create') }}">
                     <span class="nav-icon" aria-hidden="true">＋</span><span>Add Organization</span>
                 </a>
-                @php($whatsAppNavActive = request()->routeIs('core.whatsapp.settings', 'core.whatsapp.usage') || request()->is('system/whatsapp-templates'))
+                @php $whatsAppNavActive = request()->routeIs('core.whatsapp.settings', 'core.whatsapp.usage') || request()->is('system/whatsapp-templates') @endphp
                 <details class="nav-group" {{ $whatsAppNavActive ? 'open' : '' }}>
                     <summary class="nav-group-toggle {{ $whatsAppNavActive ? 'active' : '' }}">
                         <span class="nav-icon" aria-hidden="true">◉</span><span>Notifications</span><span class="nav-chevron" aria-hidden="true"></span>
@@ -94,28 +94,76 @@
         @unless (auth()->user()?->is_system_admin)
             @if ($canAccessOrganizationDashboard)
                 <nav class="nav-list" aria-label="Primary organization navigation">
-                    <a class="nav-link {{ request()->routeIs('core.organization.dashboard') ? 'active' : '' }}" href="{{ route('core.organization.dashboard') }}">
-                        <span class="nav-icon" aria-hidden="true">⌂</span><span>Dashboard</span>
+                    <a class="nav-link {{ request()->routeIs('core.organization.dashboard') ? 'active' : '' }}"
+                    href="{{ route('core.organization.dashboard') }}">
+                        <span class="nav-icon" aria-hidden="true">âŒ‚</span>
+                        <span>Dashboard</span>
                     </a>
+
                     @foreach ($organizationNavigationGroups as $group => $items)
-                        @php($groupActive = $items->contains(fn ($item) => request()->routeIs($item['route'])) )
+                        @php
+                            $groupActive = $items->contains(
+                                fn ($item) => request()->routeIs($item['route'])
+                            );
+
+                            $subgroups = $items->groupBy(
+                                fn ($item) => $item['subgroup'] ?? null
+                            );
+                        @endphp
+
                         @if ($group)
                             <details class="nav-group" {{ $groupActive ? 'open' : '' }}>
                                 <summary class="nav-group-toggle {{ $groupActive ? 'active' : '' }}">
-                                    <span class="nav-icon" aria-hidden="true">▦</span><span>{{ $group }}</span><span class="nav-chevron" aria-hidden="true"></span>
+                                    <span class="nav-icon" aria-hidden="true">â–¦</span>
+                                    <span>{{ $group }}</span>
+                                    <span class="nav-chevron" aria-hidden="true"></span>
                                 </summary>
+
                                 <div class="nav-sublist">
-                                    @foreach ($items as $item)
-                                        <a class="nav-link {{ request()->routeIs($item['route']) ? 'active' : '' }}" href="{{ route($item['route']) }}">
-                                            <span class="nav-icon" aria-hidden="true">{{ $item['icon'] ?: '▦' }}</span><span>{{ $item['label'] }}</span>
-                                        </a>
+                                    
+                                    @foreach ($subgroups as $subgroup => $subgroupItems)
+                                        @if ($subgroup)
+                                            @php
+                                                $subgroupActive = $subgroupItems->contains(
+                                                    fn ($item) => request()->routeIs($item['route'])
+                                                );
+                                            @endphp
+
+                                            <div class="nav-subgroup">
+                                                <div class="nav-subgroup-title">
+                                                    {{ $subgroup }}
+                                                </div>
+
+                                                @foreach ($subgroupItems as $item)
+                                                    <a class="nav-link {{ request()->routeIs($item['route']) ? 'active' : '' }}" href="{{ route($item['route']) }}">
+                                                        <span class="nav-icon" aria-hidden="true">
+                                                            {{ $item['icon'] ?: '▪' }}
+                                                        </span>
+                                                        <span>{{ $item['label'] }}</span>
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            @foreach ($subgroupItems as $item)
+                                                <a class="nav-link {{ request()->routeIs($item['route']) ? 'active' : '' }}" href="{{ route($item['route']) }}">
+                                                    <span class="nav-icon" aria-hidden="true">
+                                                        {{ $item['icon'] ?: '▪' }}
+                                                    </span>
+                                                    <span>{{ $item['label'] }}</span>
+                                                </a>
+                                            @endforeach
+                                        @endif
                                     @endforeach
                                 </div>
                             </details>
                         @else
                             @foreach ($items as $item)
-                                <a class="nav-link {{ request()->routeIs($item['route']) ? 'active' : '' }}" href="{{ route($item['route']) }}">
-                                    <span class="nav-icon" aria-hidden="true">{{ $item['icon'] ?: '▦' }}</span><span>{{ $item['label'] }}</span>
+                                <a class="nav-link {{ request()->routeIs($item['route']) ? 'active' : '' }}"
+                                href="{{ route($item['route']) }}">
+                                    <span class="nav-icon" aria-hidden="true">
+                                        {{ $item['icon'] ?: 'â–¦' }}
+                                    </span>
+                                    <span>{{ $item['label'] }}</span>
                                 </a>
                             @endforeach
                         @endif

@@ -28,6 +28,10 @@ class ArticleServiceProvider extends ModuleServiceProvider
             return $registry;
         });
 
+        $this->app->afterResolving(\Modules\Core\Services\PublicHomepageContentRegistry::class, function ($registry): void {
+            $registry->register('articles', new \Modules\Articles\Services\PublicArticlesHomepageProvider(app(\Modules\Articles\Services\ArticleMediaService::class)));
+        });
+
         $this->app->afterResolving(PermissionRegistry::class, function (PermissionRegistry $registry): void {
             $registry->registerProvider(new ArticlePermissionProvider());
         });

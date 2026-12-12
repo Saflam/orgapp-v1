@@ -22,7 +22,15 @@ class OrganizationNavigationService
      * Return only navigation entries available to this user in this organization.
      * Permission checks include organization-wide and active unit-scoped assignments.
      *
-     * @return array<int, array{module:string,label:string,route:string,group:?string,icon:?string,group_order:int}>
+     * @return array<int, array{
+     *     module:string,
+     *     label:string,
+     *     route:string,
+     *     group:?string,
+     *     subgroup:?string,
+     *     icon:?string,
+     *     group_order:int
+     * }>
      */
     public function itemsFor(User $user, Organization $organization): array
     {
@@ -31,6 +39,7 @@ class OrganizationNavigationService
         }
 
         $items = [];
+
         foreach ($this->registry->all() as $module => $definitions) {
             if (! $this->modules->isEnabled($organization, $module)) {
                 continue;
@@ -38,17 +47,23 @@ class OrganizationNavigationService
 
             foreach ($definitions as $definition) {
                 $route = $definition['route'] ?? null;
+
                 if (! is_string($route) || ! Route::has($route)) {
                     continue;
                 }
 
                 $permissions = $definition['permissions'] ?? [];
-                if (! is_array($permissions) || $permissions === [] || ! $this->hasAnyPermission(
-                    $user,
-                    $organization,
-                    $permissions,
-                    (bool) ($definition['unit_scoped'] ?? false),
-                )) {
+
+                if (
+                    ! is_array($permissions)
+                    || $permissions === []
+                    || ! $this->hasAnyPermission(
+                        $user,
+                        $organization,
+                        $permissions,
+                        (bool) ($definition['unit_scoped'] ?? false),
+                    )
+                ) {
                     continue;
                 }
 
@@ -56,14 +71,25 @@ class OrganizationNavigationService
                     'module' => $module,
                     'label' => (string) $definition['label'],
                     'route' => $route,
-                    'group' => isset($definition['group']) ? (string) $definition['group'] : null,
-                    'icon' => isset($definition['icon']) ? (string) $definition['icon'] : null,
+                    'group' => isset($definition['group'])
+                        ? (string) $definition['group']
+                        : null,
+                    'subgroup' => isset($definition['subgroup'])
+                        ? (string) $definition['subgroup']
+                        : null,
+                    'icon' => isset($definition['icon'])
+                        ? (string) $definition['icon']
+                        : null,
                     'group_order' => (int) ($definition['group_order'] ?? 1000),
                 ];
             }
         }
 
-        usort($items, fn (array $left, array $right): int => $left['group_order'] <=> $right['group_order']);
+        usort(
+            $items,
+            fn (array $left, array $right): int =>
+                $left['group_order'] <=> $right['group_order']
+        );
 
         return $items;
     }
@@ -84,7 +110,14 @@ class OrganizationNavigationService
                 ->pluck('code')
                 ->all();
 
-            if ($permissionCodes !== [] && $this->hasAnyPermission($user, $organization, $permissionCodes)) {
+            if (
+                $permissionCodes !== []
+                && $this->hasAnyPermission(
+                    $user,
+                    $organization,
+                    $permissionCodes
+                )
+            ) {
                 return true;
             }
         }
@@ -98,11 +131,19 @@ class OrganizationNavigationService
         Organization $organization,
         array $permissions,
         bool $unitScoped = true,
-    ): bool
-    {
-        $organizationContext = new AuthorizationContext((int) $organization->id);
+    ): bool {
+        $organizationContext = new AuthorizationContext(
+            (int) $organization->id
+        );
+
         foreach ($permissions as $permission) {
-            if ($this->authorization->can($user, $permission, $organizationContext)) {
+            if (
+                $this->authorization->can(
+                    $user,
+                    $permission,
+                    $organizationContext
+                )
+            ) {
                 return true;
             }
         }
@@ -117,9 +158,19 @@ class OrganizationNavigationService
             ->pluck('id');
 
         foreach ($unitIds as $unitId) {
-            $unitContext = new AuthorizationContext((int) $organization->id, (int) $unitId);
+            $unitContext = new AuthorizationContext(
+                (int) $organization->id,
+                (int) $unitId
+            );
+
             foreach ($permissions as $permission) {
-                if ($this->authorization->can($user, $permission, $unitContext)) {
+                if (
+                    $this->authorization->can(
+                        $user,
+                        $permission,
+                        $unitContext
+                    )
+                ) {
                     return true;
                 }
             }

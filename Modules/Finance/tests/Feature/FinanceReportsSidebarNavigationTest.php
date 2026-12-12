@@ -80,10 +80,36 @@ class FinanceReportsSidebarNavigationTest extends TestCase
 
         $xpath = new \DOMXPath($document);
         $reportsGroups = $xpath->query(
-            '//details[contains(concat(" ", normalize-space(@class), " "), " nav-group ")][summary//span[normalize-space(.)="Reports"]]'
+            '//div[contains(concat(" ", normalize-space(@class), " "), " nav-subgroup ")][div[contains(concat(" ", normalize-space(@class), " "), " nav-subgroup-title ") and normalize-space(.)="Reports"]]'
         );
 
-        $this->assertSame(1, $reportsGroups->length, 'Finance Reports sidebar group was not rendered.');
+        $this->assertSame(
+            1,
+            $reportsGroups->length,
+            'Finance Reports subgroup was not rendered.'
+        );
+
+        $reportsGroup = $reportsGroups->item(0);
+        
+        $expectedReportLabels = [
+            'Trial Balance',
+            'Income Statement',
+            'Balance Sheet',
+            'Cash Flow Statement',
+        ];
+
+        foreach ($expectedReportLabels as $label) {
+            $reportLinks = $xpath->query(
+                './/a[contains(concat(" ", normalize-space(@class), " "), " nav-link ")][span[normalize-space(.)="' . $label . '"]]',
+                $reportsGroup
+            );
+
+            $this->assertSame(
+                1,
+                $reportLinks->length,
+                "{$label} must appear inside the Reports subgroup."
+            );
+        }
 
         $reportsGroup = $reportsGroups->item(0);
         file_put_contents(

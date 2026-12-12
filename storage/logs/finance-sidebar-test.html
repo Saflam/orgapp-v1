@@ -12,73 +12,85 @@
 <div class="app-shell">
     <input id="nav-toggle" type="checkbox" aria-label="Toggle navigation">
     <aside class="sidebar" aria-label="Admin navigation">
-        <a class="brand" href="http://test-organization.lvh.me:8000/organization/settings">
+        <a class="brand" href="http://test-organization.lvh.me:8000/organization/dashboard">
                             <span class="brand-mark" aria-hidden="true">S</span><span>Test Organization</span>
                     </a>
 
         
-                    <nav class="nav-list" aria-label="Primary organization navigation">
-                                                                                                                                                                                <details class="nav-group" open>
-                        <summary class="nav-group-toggle active">
-                            <span class="nav-icon" aria-hidden="true">₹</span><span>Finance</span><span class="nav-chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="nav-sublist">
-                            <details class="nav-group" open>
+                                    <nav class="nav-list" aria-label="Primary organization navigation">
+                    <a class="nav-link "
+                    href="http://test-organization.lvh.me:8000/organization/dashboard">
+                        <span class="nav-icon" aria-hidden="true">âŒ‚</span>
+                        <span>Dashboard</span>
+                    </a>
+
+                                            
+                                                    <details class="nav-group" open>
                                 <summary class="nav-group-toggle active">
-                                    <span class="nav-icon" aria-hidden="true">⚙</span><span>Account Settings</span><span class="nav-chevron" aria-hidden="true"></span>
+                                    <span class="nav-icon" aria-hidden="true">â–¦</span>
+                                    <span>Finance</span>
+                                    <span class="nav-chevron" aria-hidden="true"></span>
                                 </summary>
+
                                 <div class="nav-sublist">
-                                                                            <a class="nav-link active" href="http://test-organization.lvh.me:8000/organization/finance/accounts"><span class="nav-icon" aria-hidden="true">▤</span><span>Chart of Accounts</span></a>
-                                                                                                                                            </div>
+                                    
+                                                                                                                                                                        <a class="nav-link active" href="http://test-organization.lvh.me:8000/organization/finance/accounts">
+                                                    <span class="nav-icon" aria-hidden="true">
+                                                        ▤
+                                                    </span>
+                                                    <span>Chart of Accounts</span>
+                                                </a>
+                                                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/receivables-payables">
+                                                    <span class="nav-icon" aria-hidden="true">
+                                                        ⇄
+                                                    </span>
+                                                    <span>Receivables &amp; Payables</span>
+                                                </a>
+                                                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/parties">
+                                                    <span class="nav-icon" aria-hidden="true">
+                                                        ♙
+                                                    </span>
+                                                    <span>Customers &amp; Suppliers</span>
+                                                </a>
+                                                                                                                                                                                                            
+                                            <div class="nav-subgroup">
+                                                <div class="nav-subgroup-title">
+                                                    Reports
+                                                </div>
+
+                                                                                                    <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/trial-balance">
+                                                        <span class="nav-icon" aria-hidden="true">
+                                                            ▦
+                                                        </span>
+                                                        <span>Trial Balance</span>
+                                                    </a>
+                                                                                                    <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/income-statement">
+                                                        <span class="nav-icon" aria-hidden="true">
+                                                            ▤
+                                                        </span>
+                                                        <span>Income Statement</span>
+                                                    </a>
+                                                                                                    <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/balance-sheet">
+                                                        <span class="nav-icon" aria-hidden="true">
+                                                            ▦
+                                                        </span>
+                                                        <span>Balance Sheet</span>
+                                                    </a>
+                                                                                                    <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/cash-flow-statement">
+                                                        <span class="nav-icon" aria-hidden="true">
+                                                            ⇄
+                                                        </span>
+                                                        <span>Cash Flow Statement</span>
+                                                    </a>
+                                                                                            </div>
+                                                                                                            </div>
                             </details>
-                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/receivables-payables">
-                                    <span class="nav-icon" aria-hidden="true">⇄</span><span>Receivables &amp; Payables</span>
-                                </a>
-                                                                                        <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/parties">
-                                    <span class="nav-icon" aria-hidden="true">♙</span><span>Customers &amp; Suppliers</span>
-                                </a>
-                                                                                                                                                <details class="nav-group" >
-                                    <summary class="nav-group-toggle ">
-                                        <span class="nav-icon" aria-hidden="true">▤</span><span>Reports</span><span class="nav-chevron" aria-hidden="true"></span>
-                                    </summary>
-                                    <div class="nav-sublist">
-                                                                                    <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/trial-balance">
-                                                <span class="nav-icon" aria-hidden="true">▦</span><span>Trial Balance</span>
-                                            </a>
-                                                                                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/income-statement">
-                                                <span class="nav-icon" aria-hidden="true">▤</span><span>Income Statement</span>
-                                            </a>
-                                                                                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/balance-sheet">
-                                                <span class="nav-icon" aria-hidden="true">▦</span><span>Balance Sheet</span>
-                                            </a>
-                                                                                                                            <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/finance/reports/cash-flow-statement">
-                                                <span class="nav-icon" aria-hidden="true">⇄</span><span>Cash Flow Statement</span>
-                                            </a>
-                                                                            </div>
-                                </details>
-                                                    </div>
-                    </details>
-                            </nav>
-        
+                                                            </nav>
+                    
         <div class="sidebar-spacer"></div>
-                    <div class="sidebar-divider"></div>
-            <nav class="nav-list" aria-label="Organization settings navigation">
-                <a class="nav-link " href="http://test-organization.lvh.me:8000/home" target="_self">
-                    <span class="nav-icon" aria-hidden="true">⌂</span><span>Organization Home</span>
-                </a>
-                                <details class="nav-group" >
-                    <summary class="nav-group-toggle ">
-                        <span class="nav-icon" aria-hidden="true">⚙</span><span>Settings</span><span class="nav-chevron" aria-hidden="true"></span>
-                    </summary>
-                    <div class="nav-sublist">
-                        <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>Organization Settings</span></a>
-                        <a class="nav-link " href="http://test-organization.lvh.me:8000/organization/notifications"><span class="nav-icon" aria-hidden="true">◉</span><span>Notification Settings</span></a>
-                    </div>
-                </details>
-            </nav>
-                <div class="user-chip">
-            <span class="avatar" aria-hidden="true">D</span>
-            <div class="user-meta"><strong>Della Schmitt Sr.</strong><span>jarrell.gusikowski@example.org</span></div>
+        <div class="user-chip">
+            <span class="avatar" aria-hidden="true">P</span>
+            <div class="user-meta"><strong>Prof. Aiden Ondricka</strong><span>haylee46@example.org</span></div>
         </div>
     </aside>
     <label class="mobile-overlay" for="nav-toggle" aria-label="Close navigation"></label>
@@ -90,15 +102,16 @@
                 <div><div class="eyebrow">Organization Admin</div><div class="topbar-title">Chart of Accounts</div></div>
             </div>
             <div class="topbar-right">
-                <span class="topbar-user">jarrell.gusikowski@example.org</span>
-                                    <a class="btn secondary" href="http://test-organization.lvh.me:8000/home">Organization home</a>
+                <span class="topbar-user">haylee46@example.org</span>
+                                                            <a class="btn secondary" href="http://test-organization.lvh.me:8000/organization/dashboard">Manage Organization</a>
+                                        <a class="btn secondary" href="http://test-organization.lvh.me:8000/home">Organization home</a>
                                 <form method="POST" action="http://test-organization.lvh.me:8000/logout">
-                    <input type="hidden" name="_token" value="HKibwkQD5wJPLqU8mvKJ8YGFjYUOk6rKKL31wGVc" autocomplete="off">                    <button type="submit" class="btn secondary">Log out</button>
+                    <input type="hidden" name="_token" value="5EOsBn8gu7DuBuwELaKytYzake6qCBJpFcDlKQez" autocomplete="off">                    <button type="submit" class="btn secondary">Log out</button>
                 </form>
             </div>
         </header>
         <main class="container">
-                        <div wire:snapshot="{&quot;data&quot;:{&quot;organization&quot;:[null,{&quot;class&quot;:&quot;Modules\\Core\\Models\\Organization&quot;,&quot;key&quot;:1,&quot;s&quot;:&quot;mdl&quot;}],&quot;editingId&quot;:null,&quot;code&quot;:&quot;&quot;,&quot;name&quot;:&quot;&quot;,&quot;accountType&quot;:&quot;asset&quot;,&quot;parentId&quot;:null,&quot;isCashAccount&quot;:false,&quot;cashFlowCategory&quot;:&quot;&quot;,&quot;successMessage&quot;:&quot;&quot;},&quot;memo&quot;:{&quot;id&quot;:&quot;kb0tkUrit3sYJQA8zZ3S&quot;,&quot;name&quot;:&quot;modules.finance.livewire.finance-chart-of-accounts-management&quot;,&quot;path&quot;:&quot;organization\/finance\/accounts&quot;,&quot;method&quot;:&quot;GET&quot;,&quot;release&quot;:&quot;a-a-a&quot;,&quot;children&quot;:[],&quot;scripts&quot;:[],&quot;assets&quot;:[],&quot;errors&quot;:[],&quot;locale&quot;:&quot;en&quot;,&quot;islands&quot;:[]},&quot;checksum&quot;:&quot;bff3fdc8f3cbe7e1c3228c28c328f4f0f0a69262004e0d7a5422c97c93b18ee7&quot;}" wire:effects="[]" wire:id="kb0tkUrit3sYJQA8zZ3S" wire:name="modules.finance.livewire.finance-chart-of-accounts-management" class="finance-chart-of-accounts-management">
+                        <div wire:snapshot="{&quot;data&quot;:{&quot;organization&quot;:[null,{&quot;class&quot;:&quot;Modules\\Core\\Models\\Organization&quot;,&quot;key&quot;:1,&quot;s&quot;:&quot;mdl&quot;}],&quot;editingId&quot;:null,&quot;code&quot;:&quot;&quot;,&quot;name&quot;:&quot;&quot;,&quot;accountType&quot;:&quot;asset&quot;,&quot;parentId&quot;:null,&quot;isCashAccount&quot;:false,&quot;cashFlowCategory&quot;:&quot;&quot;,&quot;successMessage&quot;:&quot;&quot;},&quot;memo&quot;:{&quot;id&quot;:&quot;dYwBV6oDtN3qAXsw5Hu0&quot;,&quot;name&quot;:&quot;modules.finance.livewire.finance-chart-of-accounts-management&quot;,&quot;path&quot;:&quot;organization\/finance\/accounts&quot;,&quot;method&quot;:&quot;GET&quot;,&quot;release&quot;:&quot;a-a-a&quot;,&quot;children&quot;:[],&quot;scripts&quot;:[],&quot;assets&quot;:[],&quot;errors&quot;:[],&quot;locale&quot;:&quot;en&quot;,&quot;islands&quot;:[]},&quot;checksum&quot;:&quot;b42e2adc2d263e0d4478f7897741bd214c9b311e7669ead637412fabc7e8f506&quot;}" wire:effects="[]" wire:id="dYwBV6oDtN3qAXsw5Hu0" wire:name="modules.finance.livewire.finance-chart-of-accounts-management" class="finance-chart-of-accounts-management">
     <div class="page-head">
         <div>
             <h1>Chart of Accounts</h1>
@@ -126,6 +139,6 @@
     </div>
 </div>
 <!-- Livewire Scripts -->
-<script src="http://test-organization.lvh.me:8000/livewire-9d18f21d/livewire.js?id=8ea5922c"   data-csrf="HKibwkQD5wJPLqU8mvKJ8YGFjYUOk6rKKL31wGVc" data-module-url="http://test-organization.lvh.me:8000/livewire-9d18f21d" data-update-uri="http://test-organization.lvh.me:8000/livewire-9d18f21d/update" data-navigate-once="true"></script>
+<script src="http://test-organization.lvh.me:8000/livewire-9d18f21d/livewire.js?id=8ea5922c"   data-csrf="5EOsBn8gu7DuBuwELaKytYzake6qCBJpFcDlKQez" data-module-url="http://test-organization.lvh.me:8000/livewire-9d18f21d" data-update-uri="http://test-organization.lvh.me:8000/livewire-9d18f21d/update" data-navigate-once="true"></script>
 </body>
 </html>

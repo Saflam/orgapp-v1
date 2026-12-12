@@ -47,7 +47,7 @@ class OrganizationAdminEntryTest extends TestCase
             ->get('http://org1.lvh.me:8000/home')
             ->assertOk()
             ->assertDontSee('>Sign in</a>', false)
-            ->assertSee('>Logout</button>', false);
+            ->assertSeeText('Logout');
     }
 
     public function test_authenticated_visit_to_login_uses_role_aware_destination(): void

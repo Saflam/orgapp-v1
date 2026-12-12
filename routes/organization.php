@@ -21,8 +21,8 @@ Route::middleware(['organization'])->group(function () {
         // continue to use their saved branding values and existing defaults.
         $isSaradhiOrganization = mb_strtolower(trim((string) $organization->name)) === 'saradhi';
         if ($isSaradhiOrganization) {
-            $primaryColor = '#1678B9';
-            $accentColor = '#FFDF00';
+            $primaryColor = '#2278BF';
+            $accentColor = '#FEF100';
         }
 
         // Validate values before rendering them into inline CSS.
@@ -70,21 +70,13 @@ Route::middleware(['organization'])->group(function () {
                 'faviconPath' => $faviconPath,
                 'hasPendingMembershipApplication' => $hasPendingMembershipApplication,
                 'hasDraftMembershipApplication' => $hasDraftMembershipApplication,
-                'isMember' => auth()->check() && OrganizationMembership::query()
-                    ->where('organization_id', $organization->id)
-                    ->where('user_id', auth()->id())
-                    ->where('status', 'active')
-                    ->exists(),
+                'isMember' => auth()->check() && auth()->user()->isMember($organization),
                 'canManageOrganization' => auth()->check() && (
                     auth()->user()->is_system_admin
                     || app(\Modules\Core\Services\OrganizationManagementAccessService::class)
                         ->canManageAnyModule(auth()->user(), $organization)
                 ),
-                'eventsModuleEnabled' => \Illuminate\Support\Facades\DB::table('organization_modules')
-                    ->where('organization_id', $organization->id)
-                    ->where('module', 'Events')
-                    ->where('is_enabled', true)
-                    ->exists(),
+                'homepageSections' => app(\Modules\Core\Services\PublicHomepageContentRegistry::class)->sections($organization),
             ])
             ->header('Cache-Control', 'private, no-store');
     })->name('organization.home');
@@ -98,7 +90,7 @@ Route::middleware(['organization'])->group(function () {
 
         $themeColor = data_get($branding, 'primary_color', '#174b3d');
         if (mb_strtolower(trim((string) $organization->name)) === 'saradhi') {
-            $themeColor = '#1678B9';
+            $themeColor = '#2278BF';
         }
         if (! is_string($themeColor) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $themeColor)) {
             $themeColor = '#174b3d';

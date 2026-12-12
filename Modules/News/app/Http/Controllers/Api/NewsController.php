@@ -50,10 +50,10 @@ class NewsController
             })
             ->with(['categories', 'media'])
             ->orderByDesc('is_pinned')
-            ->orderBy('display_order')
             ->orderByDesc('published_at');
 
-        $paginator = $query->paginate(20);
+        $perPage = min(max((int) $request->query('per_page', 20), 1), 50);
+        $paginator = $query->paginate($perPage);
         $paginator->setCollection($paginator->getCollection()->map(fn (News $item) => $this->publicPayload($item)));
         return response()->json($paginator);
     }
