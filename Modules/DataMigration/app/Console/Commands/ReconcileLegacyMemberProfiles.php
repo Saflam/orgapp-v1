@@ -276,72 +276,155 @@ class ReconcileLegacyMemberProfiles extends Command
         return ! $hasMembership && ! $hasDependants && ! $hasRelationships;
     }
 
+    
     private function reconcileDependants(int $chunk): void
     {
-        $this->legacy->table('member_dependents')->orderBy('id')->chunkById($chunk, function ($rows): void {
-            foreach ($rows as $source) {
-                try {
-                    DB::transaction(function () use ($source): void {
-                        $mapping = $this->mapping('member_dependents', (string) $source->id);
-                        if (! $mapping || $mapping->target_table !== 'member_dependants') {
-                            $this->counts['skipped_unmapped']++;
-                            return;
-                        }
+        $this->legacy->table('member_dependents')
+            ->orderBy('id')
+            ->chunkById($chunk, function ($rows): void {
+                foreach ($rows as $source) {
+                    try {
+                        DB::transaction(function () use ($source): void {
+                            $sourceDependantId = (int) $source->id;
 
-                        $dependant = DB::table('member_dependants')
-                            ->where('id', $mapping->target_id)
-                            ->where('organization_id', $this->organizationId)
-                            ->first();
+                            $mapping = $this->mapping(
+                                'member_dependents',
+                                (string) $sourceDependantId
+                            );
 
-                        if (! $dependant) {
-                            $this->counts['skipped_unmapped']++;
-                            $this->recordIssue('member_dependents', (string) $source->id, 'existing_dependant_mapping_invalid', 'The mapped destination dependant does not exist in this organization.');
-                            return;
-                        }
-
-                        if (! $this->dependantBelongsToMappedParent($source, $dependant)) {
-                            $this->counts['skipped_invalid_dependant_parent']++;
-                            $this->recordIssue('member_dependents', (string) $source->id, 'dependant_parent_mapping_invalid', 'The dependant source owner does not resolve to an existing Member in this organization, or the destination dependant owner metadata does not match.');
-                            return;
-                        }
-
-                        $name = trim((string) ($source->name ?? ''));
-                        $parts = preg_split('/\s+/', $name, 3) ?: [];
-                        $this->fillMissing('member_dependants', ['id' => $dependant->id, 'organization_id' => $this->organizationId], [
-                            'first_name' => $parts[0] ?? null,
-                            'middle_name' => $parts[1] ?? null,
-                            'last_name' => $parts[2] ?? null,
-                            'date_of_birth' => $source->dob ?? null,
-                            'gender' => $source->gender ?? null,
-                        ], 'updated_dependants');
-
-                        $dependantMetadata = $this->decodeJson($dependant->metadata ?? null);
-                        $legacyDependantProfile = (array) ($dependantMetadata['legacy_profile'] ?? []);
-                        foreach ([
-                            'type', 'email', 'calling_code', 'phone', 'blood_group',
-                            'photo_civil_id_front', 'photo_civil_id_back',
-                            'photo_passport_front', 'photo_passport_back',
-                        ] as $field) {
-                            $value = $source->{$field} ?? null;
-                            if ($this->isMissing($legacyDependantProfile[$field] ?? null) && ! $this->isMissing($value)) {
-                                $legacyDependantProfile[$field] = $value;
+                            if (! $mapping || $mapping->target_table !== 'member_dependants') {
+                                $this->counts['skipped_unmapped']++;
+                                return;
                             }
-                        }
-                        if ($legacyDependantProfile !== []) {
-                            $dependantMetadata['legacy_profile'] = $legacyDependantProfile;
-                            $this->updateJsonIfChanged('member_dependants', ['id' => $dependant->id], 'metadata', $dependantMetadata, 'updated_dependant_metadata');
-                        }
 
-                        $this->reconcileDependantIdentification((int) $dependant->id, 'civil_id', $source->civil_id ?? null, null);
-                        $this->reconcileDependantIdentification((int) $dependant->id, 'passport', $source->passport_no ?? null, $source->passport_expiry ?? null);
-                    }, 3);
-                } catch (Throwable $exception) {
-                    $this->counts['failed']++;
-                    $this->recordIssue('member_dependents', (string) $source->id, 'dependant_profile_reconcile_failed', $exception->getMessage());
+                            $dependant = DB::table('member_dependants')
+                                ->where('id', $mapping->target_id)
+                                ->where('organization_id', $this->organizationId)
+                                ->first();
+
+                            if (! $dependant) {
+                                $this->counts['skipped_unmapped']++;
+
+                                $this->recordIssue(
+                                    'member_dependents',
+                                    (string) $sourceDependantId,
+                                    'existing_dependant_mapping_invalid',
+                                    'The mapped destination dependant does not exist in this organization.'
+                                );
+
+                                return;
+                            }
+
+                            if (! $this->dependantBelongsToMappedParent($source, $dependant)) {
+                                $this->counts['skipped_invalid_dependant_parent']++;
+
+                                $this->recordIssue(
+                                    'member_dependents',
+                                    (string) $sourceDependantId,
+                                    'dependant_parent_mapping_invalid',
+                                    'The dependant source owner does not resolve to an existing Member in this organization, or the destination dependant owner metadata does not match.'
+                                );
+
+                                return;
+                            }
+
+                            // Reconcile dependant name and basic profile fields.
+                            $name = trim((string) ($source->name ?? ''));
+
+                            $parts = preg_split('/\s+/', $name, 3) ?: [];
+
+                            $this->fillMissing(
+                                'member_dependants',
+                                [
+                                    'id' => $dependant->id,
+                                    'organization_id' => $this->organizationId,
+                                ],
+                                [
+                                    'first_name' => $parts[0] ?? null,
+                                    'middle_name' => $parts[1] ?? null,
+                                    'last_name' => $parts[2] ?? null,
+                                    'date_of_birth' => $source->dob ?? null,
+                                    'gender' => $source->gender ?? null,
+                                ],
+                                'updated_dependants'
+                            );
+
+                            // Reconcile legacy profile metadata without overwriting
+                            // existing non-empty metadata values.
+                            $dependantMetadata = $this->decodeJson(
+                                $dependant->metadata ?? null
+                            );
+
+                            $legacyDependantProfile = (array) (
+                                $dependantMetadata['legacy_profile'] ?? []
+                            );
+
+                            foreach ([
+                                'type',
+                                'email',
+                                'calling_code',
+                                'phone',
+                                'blood_group',
+                                'photo_civil_id_front',
+                                'photo_civil_id_back',
+                                'photo_passport_front',
+                                'photo_passport_back',
+                            ] as $field) {
+                                $value = $source->{$field} ?? null;
+
+                                if (
+                                    $this->isMissing($legacyDependantProfile[$field] ?? null)
+                                    && ! $this->isMissing($value)
+                                ) {
+                                    $legacyDependantProfile[$field] = $value;
+                                }
+                            }
+
+                            if ($legacyDependantProfile !== []) {
+                                $dependantMetadata['legacy_profile'] = $legacyDependantProfile;
+
+                                $this->updateJsonIfChanged(
+                                    'member_dependants',
+                                    ['id' => $dependant->id],
+                                    'metadata',
+                                    $dependantMetadata,
+                                    'updated_dependant_metadata'
+                                );
+                            }
+
+                            // Always pass both IDs:
+                            // sourceDependantId = legacy ID
+                            // dependant->id = Saflivo ID
+                            $this->reconcileDependantIdentification(
+                                $sourceDependantId,
+                                (int) $dependant->id,
+                                'civil_id',
+                                $source->civil_id ?? null,
+                                null
+                            );
+
+                            $this->reconcileDependantIdentification(
+                                $sourceDependantId,
+                                (int) $dependant->id,
+                                'passport',
+                                $source->passport_no ?? null,
+                                $source->passport_expiry ?? null
+                            );
+                        }, 3);
+                    } catch (Throwable $exception) {
+                        $this->counts['failed']++;
+
+                        $this->recordIssue(
+                            'member_dependents',
+                            (string) $source->id,
+                            'dependant_profile_reconcile_failed',
+                            $exception->getMessage()
+                        );
+                    }
                 }
-            }
-        }, 'id');
+            }, 'id');
     }
+
 
     private function dependantBelongsToMappedParent(object $source, object $dependant): bool
     {
@@ -581,15 +664,31 @@ class ReconcileLegacyMemberProfiles extends Command
         }
     }
 
-    private function reconcileDependantIdentification(int $dependantId, string $code, mixed $number, mixed $expiry): void
-    {
-        $typeId = DB::table('identification_types')->where('code', $code)->value('id');
+    
+    private function reconcileDependantIdentification(
+        int $sourceDependantId,
+        int $dependantId,
+        string $code,
+        mixed $number,
+        mixed $expiry
+    ): void {
+        $typeId = DB::table('identification_types')
+            ->where('code', $code)
+            ->value('id');
+
         if (! $typeId) {
-            $this->recordIssue('member_dependents', (string) $dependantId, 'identification_type_missing', "Identification type [{$code}] is not configured.");
+            $this->recordIssue(
+                'member_dependents',
+                (string) $sourceDependantId,
+                'identification_type_missing',
+                "Identification type [{$code}] is not configured."
+            );
+
             return;
         }
 
         $number = $this->clean($number);
+
         if ($number === null) {
             return;
         }
@@ -600,8 +699,10 @@ class ReconcileLegacyMemberProfiles extends Command
             ->orderBy('id')
             ->first();
 
+        // No existing identification: create it.
         if (! $existing) {
             $this->counts['created_dependant_identifications']++;
+
             if (! $this->dryRun) {
                 DB::table('member_dependant_identifications')->insert([
                     'dependant_id' => $dependantId,
@@ -613,27 +714,50 @@ class ReconcileLegacyMemberProfiles extends Command
                     'updated_at' => now(),
                 ]);
             }
+
             return;
         }
 
         $existingNumber = $this->clean($existing->identification_number);
-        if ($existingNumber !== null && $this->normalizeIdentification($existingNumber) !== $this->normalizeIdentification($number)) {
-            $this->recordIssue('member_dependents', (string) $dependantId, 'dependant_identification_conflict', "Existing {$code} differs from legacy source; existing number and expiry were preserved.", 'warning');
+
+        // Compare normalized identification numbers.
+        if (
+            $existingNumber !== null
+            && $this->normalizeIdentification($existingNumber)
+                !== $this->normalizeIdentification($number)
+        ) {
+            // Preserve existing data and record the CORRECT legacy source ID.
+            $this->recordIssue(
+                'member_dependents',
+                (string) $sourceDependantId,
+                'dependant_identification_conflict',
+                "Existing {$code} differs from legacy source; existing number and expiry were preserved.",
+                'warning'
+            );
+
             return;
         }
 
+        // Fill only missing values. Never overwrite populated values.
         $changes = [];
+
         if ($existingNumber === null) {
             $changes['identification_number'] = $number;
         }
+
         if (empty($existing->expires_at) && $this->date($expiry)) {
             $changes['expires_at'] = $this->date($expiry);
         }
 
         if ($changes !== []) {
             $this->counts['updated_dependant_identifications']++;
+
             if (! $this->dryRun) {
-                DB::table('member_dependant_identifications')->where('id', $existing->id)->update($changes + ['updated_at' => now()]);
+                DB::table('member_dependant_identifications')
+                    ->where('id', $existing->id)
+                    ->update($changes + [
+                        'updated_at' => now(),
+                    ]);
             }
         }
     }

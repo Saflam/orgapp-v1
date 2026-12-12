@@ -74,5 +74,15 @@ class EventsServiceProvider extends ModuleServiceProvider
                 $registry->register('Events', ['Core', 'Member']);
             }
         );
+
+        $this->app->afterResolving(
+            \Modules\Core\Services\NavigationRegistry::class,
+            function (\Modules\Core\Services\NavigationRegistry $registry): void {
+                $registry->register('Events', [
+                    ['label' => 'Events', 'route' => 'events.management', 'permissions' => ['events.view', 'events.manage', 'events.publish', 'events.invitations.send', 'events.participants.no_show', 'events.attendance.scan', 'events.attendance.correct', 'events.attendance.audit.view', 'events.volunteers.manage', 'events.reports.view', 'events.settings.manage'], 'group' => 'Events', 'group_order' => 30, 'icon' => '▣', 'unit_scoped' => true],
+                ]);
+            }
+        );
+
     }
 }

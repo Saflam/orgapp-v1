@@ -17,3 +17,14 @@ Schedule::command('datamigration:process-unit-outbox --limit=100')
     ->everyMinute()
     ->withoutOverlapping()
     ->description('Deliver pending Unit synchronization events to Saradhi');
+// Publish News items when their UTC scheduled publication instant is reached.
+Schedule::command('news:publish-scheduled --limit=100')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Publish due scheduled News articles');
+
+// Publish Articles when their UTC scheduled publication instant is reached.
+Schedule::command('articles:publish-scheduled --limit=100')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Publish due scheduled Articles');

@@ -81,6 +81,21 @@ class MemberServiceProvider extends ModuleServiceProvider
                 );
             },
         );
+
+        $this->app->afterResolving(
+            \Modules\Core\Services\NavigationRegistry::class,
+            function (\Modules\Core\Services\NavigationRegistry $registry): void {
+                $registry->register('Member', [
+                    ['label' => 'Members', 'route' => 'member.directory', 'permissions' => ['members.view', 'members.update'], 'group' => 'Members', 'group_order' => 10, 'icon' => '♙', 'unit_scoped' => true],
+                    ['label' => 'Membership Applications', 'route' => 'member.membership-applications', 'permissions' => ['membership.application.view', 'membership.application.edit', 'membership.application.verify', 'membership.application.review', 'membership.application.approve', 'membership.application.confirm'], 'group' => 'Members', 'group_order' => 10, 'icon' => '▤'],
+                    ['label' => 'Membership Types', 'route' => 'member.membership-types', 'permissions' => ['membership.payment-item.view', 'membership.payment-item.manage'], 'group' => 'Members', 'group_order' => 10, 'icon' => '▦'],
+                    ['label' => 'Payment Categories', 'route' => 'member.payment-categories', 'permissions' => ['membership.payment-item.view', 'membership.payment-item.manage'], 'group' => 'Members', 'group_order' => 10, 'icon' => '▦'],
+                    ['label' => 'Membership Payments', 'route' => 'member.payments.index', 'permissions' => ['membership.payment.view', 'membership.payment.receive'], 'group' => 'Members', 'group_order' => 10, 'icon' => '₹', 'unit_scoped' => true],
+                    ['label' => 'Unit Transfers', 'route' => 'member.unit-transfers', 'permissions' => ['member.unit-transfer.view', 'member.unit-transfer.submit', 'member.unit-transfer.approve', 'member.unit-transfer.reject', 'member.unit-transfer.complete'], 'group' => 'Members', 'group_order' => 10, 'icon' => '⇄', 'unit_scoped' => true],
+                ]);
+            }
+        );
+
     }
 
 

@@ -64,6 +64,19 @@ class CommitteeServiceProvider extends ModuleServiceProvider
                 $registry->register($this->app->make(TrusteeMemberProfileSection::class));
             }
         );
+
+        $this->app->afterResolving(
+            \Modules\Core\Services\NavigationRegistry::class,
+            function (\Modules\Core\Services\NavigationRegistry $registry): void {
+                $registry->register('Committee', [
+                    ['label' => 'Overview', 'route' => 'committee.dashboard', 'permissions' => ['committee.view', 'committee.manage', 'committee.memberships.view', 'committee.memberships.manage', 'committee.designations.view', 'committee.designations.manage', 'trustee.view', 'trustee.manage'], 'group' => 'Committee', 'group_order' => 20, 'icon' => '⌂'],
+                    ['label' => 'Committees', 'route' => 'committee.committees', 'permissions' => ['committee.view', 'committee.manage'], 'group' => 'Committee', 'group_order' => 20, 'icon' => '▦'],
+                    ['label' => 'Designations', 'route' => 'committee.designations', 'permissions' => ['committee.designations.view', 'committee.designations.manage'], 'group' => 'Committee', 'group_order' => 20, 'icon' => '▤'],
+                    ['label' => 'Trustees', 'route' => 'committee.trustees.index', 'permissions' => ['trustee.view', 'trustee.manage'], 'group' => 'Committee', 'group_order' => 20, 'icon' => '♙'],
+                ]);
+            }
+        );
+
     }
 
     /**

@@ -8,6 +8,9 @@
     4 => 'Modules\\Member\\Providers\\MemberServiceProvider',
     5 => 'Modules\\Events\\Providers\\EventsServiceProvider',
     6 => 'Modules\\Finance\\Providers\\FinanceServiceProvider',
+    7 => 'Modules\\Articles\\Providers\\ArticleServiceProvider',
+    8 => 'Modules\\News\\Providers\\NewsServiceProvider',
+    9 => 'Modules\\Banners\\Providers\\BannerServiceProvider',
   ),
   'eager' => 
   array (
@@ -18,6 +21,9 @@
     4 => 'Modules\\Member\\Providers\\MemberServiceProvider',
     5 => 'Modules\\Events\\Providers\\EventsServiceProvider',
     6 => 'Modules\\Finance\\Providers\\FinanceServiceProvider',
+    7 => 'Modules\\Articles\\Providers\\ArticleServiceProvider',
+    8 => 'Modules\\News\\Providers\\NewsServiceProvider',
+    9 => 'Modules\\Banners\\Providers\\BannerServiceProvider',
   ),
   'deferred' => 
   array (

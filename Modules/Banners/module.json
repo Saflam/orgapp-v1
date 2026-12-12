@@ -1,0 +1,16 @@
+{
+    "name": "Banners",
+    "alias": "banners",
+    "description": "Organization-scoped banner publishing and audience management.",
+    "keywords": [
+        "Saflivo",
+        "banners",
+        "publishing",
+        "announcements"
+    ],
+    "priority": 31,
+    "providers": [
+        "Modules\\Banners\\Providers\\BannerServiceProvider"
+    ],
+    "files": []
+}

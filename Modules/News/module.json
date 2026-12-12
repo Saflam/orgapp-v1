@@ -1,0 +1,11 @@
+{
+    "name": "News",
+    "alias": "news",
+    "description": "Organization-scoped news publishing and audience management.",
+    "keywords": ["Saflivo", "news", "publishing", "announcements"],
+    "priority": 30,
+    "providers": [
+        "Modules\\News\\Providers\\NewsServiceProvider"
+    ],
+    "files": []
+}

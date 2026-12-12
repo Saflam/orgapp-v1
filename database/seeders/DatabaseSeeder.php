@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
+use Modules\Banners\Database\Seeders\BannersDatabaseSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -18,6 +19,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             CoreDatabaseSeeder::class,
+            BannersDatabaseSeeder::class,
         ]);
 
        User::firstOrCreate(

@@ -37,7 +37,8 @@
     33 => 'Termwind\\Laravel\\TermwindServiceProvider',
     34 => 'Nwidart\\Modules\\LaravelModulesServiceProvider',
     35 => 'Spatie\\MediaLibrary\\MediaLibraryServiceProvider',
-    36 => 'App\\Providers\\AppServiceProvider',
+    36 => 'Stevebauman\\Purify\\PurifyServiceProvider',
+    37 => 'App\\Providers\\AppServiceProvider',
   ),
   'eager' => 
   array (
@@ -62,7 +63,8 @@
     18 => 'Termwind\\Laravel\\TermwindServiceProvider',
     19 => 'Nwidart\\Modules\\LaravelModulesServiceProvider',
     20 => 'Spatie\\MediaLibrary\\MediaLibraryServiceProvider',
-    21 => 'App\\Providers\\AppServiceProvider',
+    21 => 'Stevebauman\\Purify\\PurifyServiceProvider',
+    22 => 'App\\Providers\\AppServiceProvider',
   ),
   'deferred' => 
   array (

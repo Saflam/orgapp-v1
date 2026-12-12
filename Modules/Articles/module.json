@@ -1,0 +1,16 @@
+{
+    "name": "Articles",
+    "alias": "articles",
+    "description": "Organization-scoped article publishing and content management.",
+    "keywords": [
+        "Saflivo",
+        "articles",
+        "publishing",
+        "content"
+    ],
+    "priority": 30,
+    "providers": [
+        "Modules\\Articles\\Providers\\ArticleServiceProvider"
+    ],
+    "files": []
+}

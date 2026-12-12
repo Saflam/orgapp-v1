@@ -5,6 +5,7 @@ use Modules\Core\Livewire\AccessControl\OrganizationUsers;
 use Modules\Core\Livewire\AccessControl\OrganizationRoles;
 use Modules\Core\Livewire\AccessControl\OrganizationRoleAssignments;
 use Modules\Core\Livewire\Organizations\OrganizationIndex;
+use Modules\Core\Livewire\Organizations\OrganizationAdminDashboard;
 use Modules\Core\Livewire\Organizations\OrganizationIdentificationSettings;
 use Modules\Core\Livewire\Organizations\OrganizationManage;
 use Modules\Core\Livewire\Organizations\OrganizationSelfSettings;
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'system.admin'])
         Route::get('/{organization}/identifications', OrganizationIdentificationSettings::class)->name('identifications');
         Route::get('/{organization}/units', UnitManagement::class)->name('units');
     });
+
+Route::middleware(['auth', 'organization', 'organization.access'])
+    ->get('/organization/dashboard', OrganizationAdminDashboard::class)
+    ->name('core.organization.dashboard');
 
 Route::middleware(['auth', 'organization', 'organization.access'])
     ->get('/organization/settings', OrganizationSelfSettings::class)

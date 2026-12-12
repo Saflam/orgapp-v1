@@ -5,5 +5,8 @@
     "Committee": true,
     "Saradhi": true,
     "Events": true,
-    "DataMigration": true
+    "DataMigration": true,
+    "News": true,
+    "Banners": true,
+    "Articles": true
 }

@@ -50,6 +50,30 @@ class CoreServiceProvider extends ModuleServiceProvider
         $this->mergeConfigFrom(module_path($this->name, 'config/whatsapp.php'), 'core.whatsapp');
 
         $this->app->singleton(
+            \Modules\Core\Services\NavigationRegistry::class,
+            fn () => new \Modules\Core\Services\NavigationRegistry(),
+        );
+
+        $this->app->singleton(
+            \Modules\Core\Services\OrganizationNavigationService::class,
+        );
+
+        $this->app->afterResolving(
+            \Modules\Core\Services\NavigationRegistry::class,
+            function (\Modules\Core\Services\NavigationRegistry $registry): void {
+                $registry->register('Core', [
+                    ['label' => 'Organization Settings', 'route' => 'core.organization.settings', 'permissions' => ['organization.settings.manage'], 'group' => 'Settings', 'group_order' => 60, 'icon' => '⚙'],
+                    ['label' => 'Notification Settings', 'route' => 'core.organization.notifications', 'permissions' => ['notification.channel.manage'], 'group' => 'Settings', 'group_order' => 60, 'icon' => '◉'],
+                    ['label' => 'Organization Users', 'route' => 'core.access-control.users', 'permissions' => ['organization.users.view'], 'group' => 'Access Control', 'group_order' => 50, 'icon' => '♙'],
+                    ['label' => 'Roles & Permissions', 'route' => 'core.access-control.roles', 'permissions' => ['organization.roles.manage'], 'group' => 'Access Control', 'group_order' => 50, 'icon' => '♧'],
+                    ['label' => 'Role Assignments', 'route' => 'core.access-control.assignments', 'permissions' => ['organization.roles.assign'], 'group' => 'Access Control', 'group_order' => 50, 'icon' => '⇄'],
+                    ['label' => 'Identification Settings', 'route' => 'core.organization.identifications', 'permissions' => ['organization.settings.manage'], 'group' => 'Settings', 'group_order' => 60, 'icon' => '▤'],
+                    ['label' => 'Unit Management', 'route' => 'core.organization.units', 'permissions' => ['organization.settings.manage'], 'group' => 'Settings', 'group_order' => 60, 'icon' => '▦'],
+                ]);
+            }
+        );
+
+        $this->app->singleton(
             ModuleDependencyRegistry::class,
             function (): ModuleDependencyRegistry {
                 return new ModuleDependencyRegistry();

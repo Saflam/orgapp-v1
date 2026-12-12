@@ -1,0 +1,28 @@
+{
+    "name": "saflivo/articles",
+    "description": "Saflivo organization articles module.",
+    "authors": [
+        {
+            "name": "Safeer Aslam",
+            "email": "safeeraslamc@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {}
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Articles\\": "app/",
+            "Modules\\Articles\\Database\\Factories\\": "database/factories/",
+            "Modules\\Articles\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\Articles\\Tests\\": "tests/"
+        }
+    }
+}

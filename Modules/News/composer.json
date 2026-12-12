@@ -1,0 +1,28 @@
+{
+    "name": "saflivo/news",
+    "description": "Saflivo organization news module.",
+    "authors": [
+        {
+            "name": "Safeer Aslam",
+            "email": "safeeraslamc@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {}
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\News\\": "app/",
+            "Modules\\News\\Database\\Factories\\": "database/factories/",
+            "Modules\\News\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\News\\Tests\\": "tests/"
+        }
+    }
+}
