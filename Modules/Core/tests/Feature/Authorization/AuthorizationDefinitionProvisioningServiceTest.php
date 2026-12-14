@@ -37,6 +37,20 @@ class AuthorizationDefinitionProvisioningServiceTest extends TestCase
             'code' => 'members.profile.update',
         ]);
 
+        // Optional modules register their permission providers through the
+        // shared registry. Core provisioning persists permissions for every
+        // globally enabled module without coupling the root seeder to them.
+        foreach ([
+            'banners' => 'banners.view',
+            'news' => 'news.view',
+            'articles' => 'articles.view',
+        ] as $module => $permissionCode) {
+            $this->assertDatabaseHas('permissions', [
+                'module' => $module,
+                'code' => $permissionCode,
+            ]);
+        }
+
         $this->assertDatabaseHas('roles', [
             'organization_id' => null,
             'code' => 'super_admin',
