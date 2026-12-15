@@ -17,13 +17,18 @@ class MembershipLifecycleService
         );
 
         $membership->status = MembershipStatus::ACTIVE;
+        $membership->status_reason = null;
+        $membership->status_reason_code = null;
         $membership->save();
 
         return $membership->refresh();
     }
 
-    public function markDormant(Membership $membership): Membership
-    {
+    public function markDormant(
+        Membership $membership,
+        ?string $reasonCode = null,
+        ?string $reason = null,
+    ): Membership {
         $this->ensureStatus(
             $membership,
             MembershipStatus::ACTIVE,
@@ -31,6 +36,29 @@ class MembershipLifecycleService
         );
 
         $membership->status = MembershipStatus::DORMANT;
+        $membership->status_reason_code = $reasonCode;
+        $membership->status_reason = $reason;
+        $membership->save();
+
+        return $membership->refresh();
+    }
+
+    /**
+     * Reactivate only memberships made Dormant by the payment-delinquency process.
+     * Administrative, expiry, suspended, and cancelled states are never cleared by payment.
+     */
+    public function reactivateFromPaymentOverdue(Membership $membership): Membership
+    {
+        if (
+            $membership->status !== MembershipStatus::DORMANT
+            || $membership->status_reason_code !== 'payment_overdue'
+        ) {
+            throw new DomainException('Only a membership made Dormant because of overdue payments can be reactivated by payment.');
+        }
+
+        $membership->status = MembershipStatus::ACTIVE;
+        $membership->status_reason = null;
+        $membership->status_reason_code = null;
         $membership->save();
 
         return $membership->refresh();
@@ -45,6 +73,7 @@ class MembershipLifecycleService
         );
 
         $membership->status = MembershipStatus::EXPIRED;
+        $membership->status_reason_code = 'membership_expired';
         $membership->save();
 
         return $membership->refresh();
@@ -64,6 +93,7 @@ class MembershipLifecycleService
         }
 
         $membership->status = MembershipStatus::CANCELLED;
+        $membership->status_reason_code = 'manual';
         $membership->save();
 
         return $membership->refresh();

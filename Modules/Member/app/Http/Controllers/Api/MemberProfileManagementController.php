@@ -115,6 +115,9 @@ class MemberProfileManagementController extends Controller
             if ($membership && array_key_exists('status', $validated)) {
                 $membership->status = $validated['status'];
                 $membership->status_reason = trim((string) ($validated['status_reason'] ?? '')) ?: null;
+                $membership->status_reason_code = $validated['status'] === MembershipStatus::ACTIVE->value
+                    ? null
+                    : 'manual';
                 $membership->save();
             }
         });

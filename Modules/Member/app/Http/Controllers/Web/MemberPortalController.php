@@ -15,6 +15,7 @@ use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
 use Modules\Member\Http\Requests\UpdateMemberProfileRequest;
 use Modules\Member\Models\Member;
+use Modules\Member\Models\MemberPayment;
 use Modules\Member\Models\UserIdentification;
 use Modules\Core\Models\OrganizationIdentification;
 use Modules\Member\Models\MemberDependantIdentification;
@@ -134,6 +135,13 @@ class MemberPortalController extends Controller
             ->first();
 
         $obligations = $member->paymentObligations()->latest('id')->get();
+        $memberPayments = MemberPayment::query()
+            ->where('organization_id', $organization->id)
+            ->where('member_id', $member->id)
+            ->with(['receivedBy:id,name', 'lines.obligation'])
+            ->orderByDesc('received_at')
+            ->orderByDesc('id')
+            ->get();
         $primaryColor = data_get($organization->settings, 'branding.primary_color', data_get($organization->settings, 'theme.primary_color', '#174b3d'));
         if (! is_string($primaryColor) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $primaryColor)) $primaryColor = '#174b3d';
 
@@ -169,7 +177,7 @@ class MemberPortalController extends Controller
             if ($country) $whatsappCountryIso2 = $country['iso2'];
         }
 
-        return response()->view('member::organization.member-profile', compact('organization', 'member', 'user', 'identifications', 'identificationConfigurations', 'membershipRecords', 'currentMembership', 'moduleProfileSections', 'dependants', 'dependantIdentificationTypes', 'spouses', 'spouseRequests', 'outgoingSpouseRequests', 'hasAvailableSpouseMembers', 'spouseSourceApplication', 'obligations', 'primaryColor', 'currentUnit', 'phoneCountries', 'primaryPhoneCountryIso2', 'primaryPhoneNationalNumber', 'whatsappCountryIso2', 'availableTransferUnits'))
+        return response()->view('member::organization.member-profile', compact('organization', 'member', 'user', 'identifications', 'identificationConfigurations', 'membershipRecords', 'currentMembership', 'moduleProfileSections', 'dependants', 'dependantIdentificationTypes', 'spouses', 'spouseRequests', 'outgoingSpouseRequests', 'hasAvailableSpouseMembers', 'spouseSourceApplication', 'obligations', 'memberPayments', 'primaryColor', 'currentUnit', 'phoneCountries', 'primaryPhoneCountryIso2', 'primaryPhoneNationalNumber', 'whatsappCountryIso2', 'availableTransferUnits'))
             ->header('Cache-Control', 'private, no-store');
     }
 

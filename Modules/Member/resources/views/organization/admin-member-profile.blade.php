@@ -262,22 +262,95 @@
                 <div class="rounded-lg bg-amber-50 p-3"><p class="text-xs uppercase text-amber-700">Outstanding</p><p class="mt-1 text-lg font-bold text-amber-900">{{ $paymentObligations->first()?->currency ?? $organization->currency ?? '' }} {{ number_format($paymentOutstanding, 2) }}</p></div>
                 <div class="rounded-lg bg-red-50 p-3"><p class="text-xs uppercase text-red-700">Overdue</p><p class="mt-1 text-lg font-bold text-red-900">{{ $paymentObligations->first()?->currency ?? $organization->currency ?? '' }} {{ number_format($paymentOverdue, 2) }}</p></div>
             </div>
-            <div class="mt-5 overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead><tr class="text-xs uppercase tracking-wide text-slate-500"><th class="py-3 pr-4">Payment item</th><th class="py-3 pr-4">Due date</th><th class="py-3 pr-4">Payable</th><th class="py-3 pr-4">Paid</th><th class="py-3 pr-4">Balance</th><th class="py-3 pr-4">Status</th><th class="py-3">Action</th></tr></thead>
-                <tbody class="divide-y divide-slate-100">
-                @forelse($paymentObligations as $obligation)
+            @if($paymentObligations->contains(fn ($row) => (float) $row->payable_amount > (float) $row->paid_amount))
+            <div class="mt-5 flex justify-end gap-2">
+                <a href="{{ route('member.profile.payment-statement', $memberRecord->id) }}" target="_blank" title="Download payment statement" aria-label="Download payment statement" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg></a>
+                <form method="POST" action="{{ route('member.profile.payment-statement.email', $memberRecord->id) }}">@csrf<button title="Email payment statement" aria-label="Email payment statement" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50"><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button></form>
+            </div>
+            @endif
+            <div class="mt-5 space-y-4">
+                @forelse($paymentObligations->filter(fn ($row) => (float) $row->payable_amount > (float) $row->paid_amount) as $obligation)
                     @php
-                        $balance = max(0, (float) $obligation->payable_amount - (float) $obligation->paid_amount);
+                        $gross = (float) $obligation->amount;
+                        $discount = (float) $obligation->discount_amount;
+                        $net = (float) $obligation->payable_amount;
+                        $paid = (float) $obligation->paid_amount;
+                        $balance = max(0, $net - $paid);
                     @endphp
-                    <tr><td class="py-3 pr-4 font-medium">{{ $obligation->item_title }}</td><td class="py-3 pr-4">{{ $obligation->due_at?->format('d M Y') ?? '—' }}</td><td class="py-3 pr-4">{{ $obligation->currency }} {{ number_format((float) $obligation->payable_amount, 2) }}</td><td class="py-3 pr-4">{{ $obligation->currency }} {{ number_format((float) $obligation->paid_amount, 2) }}</td><td class="py-3 pr-4">{{ $obligation->currency }} {{ number_format($balance, 2) }}</td><td class="py-3 pr-4"><span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $obligation->status->value === 'paid' ? 'bg-emerald-50 text-emerald-800' : ($obligation->status->value === 'overdue' || ($obligation->isPending() && $obligation->due_at?->lt(today())) ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800') }}">{{ ucfirst(str_replace('_', ' ', $obligation->status->value)) }}{{ $obligation->isPending() && $obligation->due_at?->lt(today()) ? ' · overdue' : '' }}</span></td>
-                    <td class="py-3">@if($canManagePayments && $obligation->isPending() && $balance > 0)
-                        <button type="button" onclick="toggleDependantForm('collect-payment-{{ $obligation->id }}')" class="rounded-lg border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800">Record payment</button>
-                    @else <span class="text-slate-400">—</span>@endif</td></tr>
-                    @if($canManagePayments && $obligation->isPending() && $balance > 0)
-                    <tr id="collect-payment-{{ $obligation->id }}" class="hidden bg-slate-50"><td colspan="7" class="p-4"><form method="POST" action="{{ route('member.profile.payments.store', $memberRecord->id) }}" class="grid gap-3 sm:grid-cols-4">@csrf<input type="hidden" name="obligation_id" value="{{ $obligation->id }}"><div><label class="mb-1 block text-xs font-medium">Amount received (max {{ number_format($balance, 2) }})</label><input type="number" name="amount" min="0.01" max="{{ $balance }}" step="0.01" required value="{{ number_format($balance, 2, '.', '') }}" class="w-full rounded-lg border-slate-300 text-sm"></div><div><label class="mb-1 block text-xs font-medium">Payment method</label><select name="payment_method" required class="w-full rounded-lg border-slate-300 text-sm"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="cheque">Cheque</option><option value="online">Online</option><option value="other">Other</option></select></div><div><label class="mb-1 block text-xs font-medium">Reference</label><input name="reference" maxlength="150" class="w-full rounded-lg border-slate-300 text-sm"></div><div><label class="mb-1 block text-xs font-medium">Payment date</label><input type="date" name="received_at" required value="{{ today()->toDateString() }}" class="w-full rounded-lg border-slate-300 text-sm"></div><div class="sm:col-span-4 flex gap-2"><button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Save payment</button><button type="button" onclick="toggleDependantForm('collect-payment-{{ $obligation->id }}')" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm">Cancel</button></div></form></td></tr>
-                    @endif
-                @empty <tr><td colspan="7" class="py-4 text-slate-500">No payment obligations recorded.</td></tr>@endforelse
-                </tbody></table></div>
+                    <article class="rounded-xl border border-slate-200 bg-white p-4">
+                        <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+                            <div><h4 class="font-semibold text-slate-900">{{ $obligation->item_title }}</h4><p class="text-xs text-slate-500">Due {{ $obligation->due_at?->format('d M Y') ?? '—' }}</p></div>
+                            <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $obligation->due_at?->lt(today()) ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800' }}">{{ $obligation->due_at?->lt(today()) ? 'Pending · overdue' : 'Pending' }}</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-sm">
+                                <thead class="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th class="py-3 pr-4">Payment item</th><th class="px-3 py-3 text-right">Rate</th><th class="px-3 py-3 text-right">Discount</th><th class="py-3 pl-3 text-right">Net rate</th></tr></thead>
+                                <tbody><tr class="border-b border-slate-100"><td class="py-3 pr-4 font-medium">{{ $obligation->item_title }}</td><td class="px-3 py-3 text-right">{{ $obligation->currency }} {{ number_format($gross, 2) }}</td><td class="px-3 py-3 text-right">{{ $obligation->currency }} {{ number_format($discount, 2) }}</td><td class="py-3 pl-3 text-right font-semibold">{{ $obligation->currency }} {{ number_format($net, 2) }}</td></tr>
+                                <tr class="font-bold"><td class="py-3 pr-4">Total</td><td class="px-3 py-3 text-right">{{ $obligation->currency }} {{ number_format($gross, 2) }}</td><td class="px-3 py-3 text-right">{{ $obligation->currency }} {{ number_format($discount, 2) }}</td><td class="py-3 pl-3 text-right">{{ $obligation->currency }} {{ number_format($net, 2) }}</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div class="ml-auto mt-4 max-w-sm space-y-2 border-t border-slate-200 pt-4 text-sm">
+                            <div class="flex justify-between"><span>Total amount</span><strong>{{ $obligation->currency }} {{ number_format($gross, 2) }}</strong></div>
+                            <div class="flex justify-between"><span>Total discount</span><strong>{{ $obligation->currency }} {{ number_format($discount, 2) }}</strong></div>
+                            <div class="flex justify-between"><span>Net payable</span><strong>{{ $obligation->currency }} {{ number_format($net, 2) }}</strong></div>
+                            <div class="flex justify-between"><span>Already paid</span><strong>{{ $obligation->currency }} {{ number_format($paid, 2) }}</strong></div>
+                            <div class="flex justify-between border-t border-slate-200 pt-3 text-base font-bold"><span>Outstanding balance</span><span class="text-emerald-800">{{ $obligation->currency }} {{ number_format($balance, 2) }}</span></div>
+                        </div>
+                        @if($canManagePayments && $balance > 0)
+                            <form method="POST" action="{{ route('member.profile.payments.store', $memberRecord->id) }}" class="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-4">@csrf<input type="hidden" name="obligation_id" value="{{ $obligation->id }}">
+                                <div><label class="mb-1 block text-xs font-medium">Amount received</label><input type="number" name="amount" min="0.01" max="{{ $balance }}" step="0.01" required value="{{ number_format($balance, 2, '.', '') }}" class="w-full rounded-lg border-slate-300 text-sm"></div>
+                                <div><label class="mb-1 block text-xs font-medium">Payment method</label><select name="payment_method" required class="w-full rounded-lg border-slate-300 text-sm"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="cheque">Cheque</option><option value="online">Online</option><option value="other">Other</option></select></div>
+                                <div><label class="mb-1 block text-xs font-medium">Reference</label><input name="reference" maxlength="150" class="w-full rounded-lg border-slate-300 text-sm"></div>
+                                <div><label class="mb-1 block text-xs font-medium">Payment date</label><input type="date" name="received_at" required value="{{ today()->toDateString() }}" class="w-full rounded-lg border-slate-300 text-sm"></div>
+                                <div class="sm:col-span-4"><button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Record payment</button></div>
+                            </form>
+                        @endif
+                    </article>
+                @empty
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">No outstanding payment obligations.</p>
+                @endforelse
+            </div>
+
+            <div class="mt-7">
+                <h4 class="text-sm font-bold text-slate-900">Actual payment history</h4>
+                <p class="mt-1 text-xs text-slate-500">Recorded transactions only. Unpaid obligations are shown above.</p>
+                <div class="mt-3 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                        <thead>
+                            <tr class="text-xs uppercase tracking-wide text-slate-500">
+                                <th class="py-3 pr-4">Received</th>
+                                <th class="py-3 pr-4">Receipt number</th>
+                                <th class="py-3 pr-4">Payment items</th>
+                                <th class="py-3 pr-4">Amount</th>
+                                <th class="py-3 pr-4">Method / reference</th>
+                                <th class="py-3">Collected by</th><th class="py-3">Receipt actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse($memberPayments as $payment)
+                                <tr>
+                                    <td class="py-3 pr-4 whitespace-nowrap">{{ $payment->received_at?->format('d M Y, h:i A') ?? '—' }}</td>
+                                    <td class="py-3 pr-4 font-mono text-xs">{{ $payment->receipt_number }}</td>
+                                    <td class="py-3 pr-4">
+                                        @foreach($payment->lines as $line)
+                                            <div>{{ $line->obligation?->item_title ?? 'Membership payment' }}</div>
+                                        @endforeach
+                                    </td>
+                                    <td class="py-3 pr-4 font-semibold whitespace-nowrap">{{ $payment->currency }} {{ number_format((float) $payment->total_amount, 2) }}</td>
+                                    <td class="py-3 pr-4">
+                                        <div>{{ str($payment->payment_method ?: '—')->replace('_', ' ')->title() }}</div>
+                                        @if($payment->reference)<div class="text-xs text-slate-500">{{ $payment->reference }}</div>@endif
+                                    </td>
+                                    <td class="py-3">{{ $payment->receivedBy?->name ?? '—' }}</td>
+                                    <td class="py-3"><div class="flex items-center gap-2"><a target="_blank" href="{{ route('member.profile.payment-receipt', [$memberRecord->id, $payment->id]) }}" title="Download receipt" aria-label="Download receipt" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg></a><form method="POST" action="{{ route('member.profile.payment-receipt.email', [$memberRecord->id, $payment->id]) }}">@csrf<button title="Email receipt" aria-label="Email receipt" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50"><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button></form></div></td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="7" class="py-4 text-slate-500">No payments have been recorded.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         @else
             <p class="mt-4 text-sm text-slate-500">You do not have permission to view this member's payment information.</p>
         @endif

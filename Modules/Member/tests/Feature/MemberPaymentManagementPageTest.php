@@ -70,7 +70,7 @@ class MemberPaymentManagementPageTest extends TestCase
 
         // A manually added obligation should appear even though it has no recurring
         // payment-item relationship.
-        MemberPaymentObligation::query()->create([
+        $manualObligation = MemberPaymentObligation::query()->create([
             'organization_id' => $organization->id,
             'membership_id' => $membership->id,
             'member_id' => $member->id,
@@ -91,11 +91,17 @@ class MemberPaymentManagementPageTest extends TestCase
         $this->get($this->organizationUrl($organization, '/organization/member-payments'))
             ->assertOk()
             ->assertSee('Manual Special Contribution')
-            ->assertSee('Outstanding member dues');
+            ->assertSee('All outstanding payments');
 
         // The page is read-only. The scheduled command is responsible for creating
         // the annual recurring obligation; a page request must not loop over every
         // active membership and generate obligations synchronously.
+        $this->get($this->organizationUrl($organization, '/organization/member-payments/obligations/'.$manualObligation->id.'/modal'))
+            ->assertOk()
+            ->assertSee('Manual Special Contribution')
+            ->assertSee('Net payable')
+            ->assertSee('Record payment');
+
         $this->assertDatabaseCount('member_payment_obligations', 1);
     }
 
@@ -167,7 +173,7 @@ class MemberPaymentManagementPageTest extends TestCase
 
             $this->get($this->organizationUrl($organization, '/organization/member-payments'))
                 ->assertOk()
-                ->assertSee('Outstanding member dues')
+                ->assertSee('All outstanding payments')
                 ->assertSee('Overdue Test Member')
                 ->assertSee('Overdue Annual Contribution')
                 ->assertSee('14 Dec 2026')
@@ -176,5 +182,45 @@ class MemberPaymentManagementPageTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+
+    public function test_outstanding_payments_are_paginated_in_database_and_tabs_are_available(): void
+    {
+        $organization = Organization::factory()->create(['slug' => 'paginated-payments-' . uniqid()]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $member = Member::factory()->create(['organization_id' => $organization->id]);
+        $membershipType = MembershipType::query()->create([
+            'organization_id' => $organization->id, 'name' => 'Regular',
+            'code' => 'REG-' . uniqid(), 'is_active' => true, 'metadata' => [],
+        ]);
+        $membership = Membership::query()->create([
+            'member_id' => $member->id, 'membership_type_id' => $membershipType->id,
+            'starts_at' => now()->subYear()->toDateString(), 'status' => MembershipStatus::ACTIVE, 'metadata' => [],
+        ]);
+
+        for ($i = 1; $i <= 30; $i++) {
+            MemberPaymentObligation::query()->create([
+                'organization_id' => $organization->id, 'membership_id' => $membership->id,
+                'member_id' => $member->id, 'member_payment_item_id' => null,
+                'member_payment_item_rate_id' => null, 'item_title' => 'Contribution ' . $i,
+                'occurrence_key' => null, 'amount' => 10, 'discount_amount' => 0,
+                'payable_amount' => 10, 'paid_amount' => 0, 'currency' => 'KWD',
+                'status' => MemberPaymentObligationStatus::PENDING,
+                'due_at' => now()->toDateString(), 'metadata' => [],
+            ]);
+        }
+
+        $this->get($this->organizationUrl($organization, '/organization/member-payments'))
+            ->assertOk()->assertSee('Contribution 1')->assertDontSee('Contribution 30')
+            ->assertSee('All outstanding payments')->assertSee('All in grace period')->assertSee('Payment History')->assertDontSee('All completed payments')
+            ->assertSee('Next');
+
+        $this->get($this->organizationUrl($organization, '/organization/member-payments?page=2'))
+            ->assertOk()->assertSee('Contribution 30');
+
+        $this->get($this->organizationUrl($organization, '/organization/member-payments?tab=history'))
+            ->assertOk()->assertSee('Payment History')->assertDontSee('Recent payment history')->assertSee('No payment records found.');
+    }
+
 
 }

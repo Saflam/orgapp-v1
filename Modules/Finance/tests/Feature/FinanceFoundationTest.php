@@ -63,8 +63,9 @@ class FinanceFoundationTest extends TestCase
 
         app(FinanceAccountProvisioningService::class)->provisionDefaults($organization, $scope);
 
-        $this->assertSame(7, FinanceAccount::query()->where('organization_id', $organization->id)->count());
+        $this->assertSame(8, FinanceAccount::query()->where('organization_id', $organization->id)->count());
         $this->assertDatabaseHas('finance_accounts', ['code' => '1000', 'account_type' => FinanceAccountType::ASSET->value, 'normal_balance' => FinanceNormalBalance::DEBIT->value]);
+        $this->assertDatabaseHas('finance_accounts', ['organization_id' => $organization->id, 'code' => '4100', 'name' => 'Membership Discounts', 'account_type' => FinanceAccountType::INCOME->value, 'normal_balance' => FinanceNormalBalance::DEBIT->value]);
     }
 
     public function test_module_item_is_system_managed_and_idempotently_resolved(): void

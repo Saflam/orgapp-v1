@@ -488,7 +488,44 @@
         <p class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No dependants are linked to your profile yet. Use “Add dependant” to add one.</p>
     @endforelse
 </section>
-<section id="payments" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 class="text-lg font-bold text-slate-950">Payments</h2><p class="mt-1 text-sm text-slate-500">All payment obligations and their current status.</p><div class="mt-4 max-h-[28rem] overflow-auto rounded-xl border border-slate-200"><table class="w-full min-w-[640px] text-left text-sm"><thead class="sticky top-0 z-10 bg-slate-50"><tr class="border-b border-slate-100 text-slate-600"><th class="px-3 py-3 font-semibold">Payment</th><th class="px-3 py-3 font-semibold">Due date</th><th class="px-3 py-3 font-semibold">Amount</th><th class="px-3 py-3 font-semibold">Paid</th><th class="px-3 py-3 font-semibold">Status</th></tr></thead><tbody>@forelse($obligations as $obligation)<tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50/70"><td class="px-3 py-3 font-medium text-slate-900">{{ $obligation->item_title ?? ('Payment #'.$obligation->id) }}</td><td class="px-3 py-3 text-slate-600">{{ $obligation->due_at?->format('d M Y') ?? '—' }}</td><td class="px-3 py-3">{{ $obligation->currency }} {{ number_format((float)$obligation->payable_amount, 2) }}</td><td class="px-3 py-3">{{ $obligation->currency }} {{ number_format((float)$obligation->paid_amount, 2) }}</td><td class="px-3 py-3"><span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">{{ ucfirst(str_replace('_',' ',(string)($obligation->status?->value ?? $obligation->status ?? 'pending'))) }}</span></td></tr>@empty<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No payment obligations found.</td></tr>@endforelse</tbody></table></div></section>
+<section id="payments" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><h2 class="text-lg font-bold text-slate-950">Payments</h2><p class="mt-1 text-sm text-slate-500">All payment obligations and their current status.</p><div class="mt-4 max-h-[28rem] overflow-auto rounded-xl border border-slate-200"><table class="w-full min-w-[640px] text-left text-sm"><thead class="sticky top-0 z-10 bg-slate-50"><tr class="border-b border-slate-100 text-slate-600"><th class="px-3 py-3 font-semibold">Payment</th><th class="px-3 py-3 font-semibold">Due date</th><th class="px-3 py-3 font-semibold">Amount</th><th class="px-3 py-3 font-semibold">Paid</th><th class="px-3 py-3 font-semibold">Status</th></tr></thead><tbody>@forelse($obligations as $obligation)<tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50/70"><td class="px-3 py-3 font-medium text-slate-900">{{ $obligation->item_title ?? ('Payment #'.$obligation->id) }}</td><td class="px-3 py-3 text-slate-600">{{ $obligation->due_at?->format('d M Y') ?? '—' }}</td><td class="px-3 py-3">{{ $obligation->currency }} {{ number_format((float)$obligation->payable_amount, 2) }}</td><td class="px-3 py-3">{{ $obligation->currency }} {{ number_format((float)$obligation->paid_amount, 2) }}</td><td class="px-3 py-3"><span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">{{ ucfirst(str_replace('_',' ',(string)($obligation->status?->value ?? $obligation->status ?? 'pending'))) }}</span></td></tr>@empty<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No payment obligations found.</td></tr>@endforelse</tbody></table></div>
+    <div class="mt-6">
+        <h3 class="text-sm font-bold text-slate-900">Payment history</h3>
+        <p class="mt-1 text-sm text-slate-500">Transactions actually received by the organization. Outstanding dues remain listed above.</p>
+        <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full min-w-[720px] text-left text-sm">
+                <thead class="bg-slate-50">
+                    <tr class="border-b border-slate-100 text-slate-600">
+                        <th class="px-3 py-3 font-semibold">Date</th>
+                        <th class="px-3 py-3 font-semibold">Receipt number</th>
+                        <th class="px-3 py-3 font-semibold">Items</th>
+                        <th class="px-3 py-3 font-semibold">Amount</th>
+                        <th class="px-3 py-3 font-semibold">Method</th>
+                        <th class="px-3 py-3 font-semibold">Reference</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($memberPayments as $payment)
+                        <tr class="border-b border-slate-100 last:border-0">
+                            <td class="px-3 py-3 whitespace-nowrap">{{ $payment->received_at?->format('d M Y, h:i A') ?? '—' }}</td>
+                            <td class="px-3 py-3 font-mono text-xs">{{ $payment->receipt_number }}</td>
+                            <td class="px-3 py-3">
+                                @foreach($payment->lines as $line)
+                                    <div>{{ $line->obligation?->item_title ?? 'Membership payment' }}</div>
+                                @endforeach
+                            </td>
+                            <td class="px-3 py-3 font-semibold whitespace-nowrap">{{ $payment->currency }} {{ number_format((float) $payment->total_amount, 2) }}</td>
+                            <td class="px-3 py-3">{{ str($payment->payment_method ?: '—')->replace('_', ' ')->title() }}</td>
+                            <td class="px-3 py-3">{{ $payment->reference ?: '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">No payments have been recorded yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
         <section id="membership-details" class="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
     <div class="flex items-start justify-between gap-3">
         <div><h2 class="text-lg font-bold text-slate-950">Membership details</h2><p class="mt-1 text-sm text-slate-500">Your membership status, dates, and membership category.</p></div>

@@ -16,12 +16,14 @@ class SendScheduledMemberNotifications extends Command
         $subscriptionCount = $service->sendSubscriptionReminders();
         $membershipExpiryCount = $service->sendMembershipExpiryReminders();
         $identificationCount = $service->sendIdentificationExpiryReminders();
-        $dormantCount = $service->markExpiredMembershipsDormant();
+        $expiredDormantCount = $service->markExpiredMembershipsDormant();
+        $overduePaymentDormantCount = $service->markOverduePaymentMembershipsDormant();
 
         $this->info("Sent {$subscriptionCount} subscription reminder notification(s).");
         $this->info("Sent {$membershipExpiryCount} membership expiry reminder notification(s).");
         $this->info("Sent {$identificationCount} identification expiry notification(s).");
-        $this->info("Moved {$dormantCount} expired membership(s) to dormant.");
+        $this->info("Moved {$expiredDormantCount} expired membership(s) to dormant.");
+        $this->info("Moved {$overduePaymentDormantCount} membership(s) to dormant because of overdue payments.");
 
         return self::SUCCESS;
     }

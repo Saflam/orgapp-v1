@@ -42,6 +42,8 @@ class MemberPaymentItemConfigurationService
                 'is_active'=>$data['is_active']??true,
                 'reminder_days_before_due'=>$data['reminder_days_before_due']??null,
                 'reminder_days_after_due'=>$data['reminder_days_after_due']??null,
+                'affects_membership_status'=>$data['affects_membership_status']??false,
+                'grace_period_days'=>$data['grace_period_days']??null,
                 'metadata'=>$data['metadata']??[],
             ]);
             $this->createRate($item,$data['rate']);
@@ -54,7 +56,7 @@ class MemberPaymentItemConfigurationService
     {
         $this->ensureOrganization($organization,$item);
         return DB::transaction(function() use($item,$data){
-            $merged=array_merge($item->only(['membership_type_id','title','description','family_payment_policy','is_mandatory','is_recurring','recurring_period','recurring_by','recurring_date','is_active','reminder_days_before_due','reminder_days_after_due','metadata']),$data);
+            $merged=array_merge($item->only(['membership_type_id','title','description','family_payment_policy','is_mandatory','is_recurring','recurring_period','recurring_by','recurring_date','is_active','reminder_days_before_due','reminder_days_after_due','affects_membership_status','grace_period_days','metadata']),$data);
             $this->validateShape($merged);
             if(array_key_exists('membership_type_id',$data)) $this->validateMembershipType($item->organization,$data['membership_type_id']);
             if(array_key_exists('slug',$data) && $data['slug']!==$item->slug) $this->ensureSlugAvailable($item->organization,$data['membership_type_id']??$item->membership_type_id,$data['slug'],$item->id);
@@ -106,6 +108,22 @@ class MemberPaymentItemConfigurationService
         if (!in_array($data['family_payment_policy'] ?? 'individual', ['individual', 'mutual_spouse'], true)) {
             throw ValidationException::withMessages(['family_payment_policy' => 'Choose a valid family payment policy.']);
         }
+        if ((bool) ($data['affects_membership_status'] ?? false) && ! array_key_exists('grace_period_days', $data)) {
+            throw ValidationException::withMessages([
+                'grace_period_days' => 'Set a grace period when this category affects membership status.',
+            ]);
+        }
+        if ((bool) ($data['affects_membership_status'] ?? false) && ($data['grace_period_days'] ?? null) === null) {
+            throw ValidationException::withMessages([
+                'grace_period_days' => 'Set a grace period when this category affects membership status. Use 0 for no grace period.',
+            ]);
+        }
+        if (($data['grace_period_days'] ?? null) !== null && ((int) $data['grace_period_days'] < 0 || (int) $data['grace_period_days'] > 3650)) {
+            throw ValidationException::withMessages([
+                'grace_period_days' => 'The grace period must be between 0 and 3650 days.',
+            ]);
+        }
+
         $recurring=(bool)($data['is_recurring']??false);
         $period=$data['recurring_period']??null;
         $by=$data['recurring_by']??null;

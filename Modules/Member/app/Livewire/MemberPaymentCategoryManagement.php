@@ -33,6 +33,8 @@ class MemberPaymentCategoryManagement extends Component
     public bool $isActive = true;
     public ?string $reminderDaysBeforeDue = '';
     public ?string $reminderDaysAfterDue = '';
+    public bool $affectsMembershipStatus = false;
+    public ?string $gracePeriodDays = '';
 
     public string $amount = '0.00';
     public string $currency = 'INR';
@@ -90,6 +92,8 @@ class MemberPaymentCategoryManagement extends Component
             'isActive' => ['required', 'boolean'],
             'reminderDaysBeforeDue' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'reminderDaysAfterDue' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'affectsMembershipStatus' => ['required', 'boolean'],
+            'gracePeriodDays' => ['nullable', 'integer', 'min:0', 'max:3650'],
         ];
         if ($this->editingId === null) {
             $rules += [
@@ -102,6 +106,12 @@ class MemberPaymentCategoryManagement extends Component
             ];
         }
         $validated = $this->validate($rules);
+
+        if ((bool) $validated['affectsMembershipStatus'] && ($validated['gracePeriodDays'] === null || $validated['gracePeriodDays'] === '')) {
+            throw ValidationException::withMessages([
+                'gracePeriodDays' => 'Set a grace period when this category affects membership status. Use 0 for no grace period.',
+            ]);
+        }
 
         $membershipTypeId = $validated['membershipTypeId'] !== null && $validated['membershipTypeId'] !== ''
             ? (int) $validated['membershipTypeId']
@@ -148,6 +158,9 @@ class MemberPaymentCategoryManagement extends Component
                 ? (int) $validated['reminderDaysBeforeDue'] : null,
             'reminder_days_after_due' => $validated['reminderDaysAfterDue'] !== null && $validated['reminderDaysAfterDue'] !== ''
                 ? (int) $validated['reminderDaysAfterDue'] : null,
+            'affects_membership_status' => (bool) $validated['affectsMembershipStatus'],
+            'grace_period_days' => $validated['gracePeriodDays'] !== null && $validated['gracePeriodDays'] !== ''
+                ? (int) $validated['gracePeriodDays'] : null,
         ];
 
         if ($this->editingId !== null) {
@@ -197,6 +210,8 @@ class MemberPaymentCategoryManagement extends Component
         $this->isActive = $item->is_active;
         $this->reminderDaysBeforeDue = $item->reminder_days_before_due === null ? '' : (string) $item->reminder_days_before_due;
         $this->reminderDaysAfterDue = $item->reminder_days_after_due === null ? '' : (string) $item->reminder_days_after_due;
+        $this->affectsMembershipStatus = $item->affects_membership_status;
+        $this->gracePeriodDays = $item->grace_period_days === null ? '' : (string) $item->grace_period_days;
         $this->rateItemId = null;
         $this->resetValidation();
         $this->successMessage = '';
@@ -217,6 +232,8 @@ class MemberPaymentCategoryManagement extends Component
         $this->isActive = true;
         $this->reminderDaysBeforeDue = '';
         $this->reminderDaysAfterDue = '';
+        $this->affectsMembershipStatus = false;
+        $this->gracePeriodDays = '';
         $this->amount = '0.00';
         $this->currency = strtoupper($this->organization->currency ?: 'INR');
         $this->effectiveFrom = now()->toDateString();

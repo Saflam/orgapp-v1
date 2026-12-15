@@ -287,9 +287,26 @@ class MemberPaymentFinanceService
         }
 
         $result = [];
+        $discountAccount = FinanceAccount::query()
+            ->where('organization_id', $organization->id)
+            ->where('finance_scope_id', $scope->id)
+            ->where('code', '4100')
+            ->where('is_active', true)
+            ->firstOrFail();
 
         foreach ($payment->lines as $line) {
             $itemId = $line->obligation?->member_payment_item_id;
+            $obligation = $line->obligation;
+            $netLineAmount = round((float) $line->amount, 2);
+            $obligationPayable = (float) ($obligation?->payable_amount ?? 0);
+            $obligationDiscount = (float) ($obligation?->discount_amount ?? 0);
+            // Spread an authorized obligation discount proportionately over each
+            // collection, including partial payments, so the ledger always records
+            // gross income and the matching contra-income discount.
+            $discountShare = $obligationPayable > 0
+                ? round($netLineAmount * ($obligationDiscount / $obligationPayable), 2)
+                : 0.0;
+            $grossLineAmount = round($netLineAmount + $discountShare, 2);
 
             $financeItem = $itemId
                 ? FinanceItem::query()
@@ -319,25 +336,53 @@ class MemberPaymentFinanceService
 
             $line->loadMissing('allocations');
             if ($line->allocations->isNotEmpty()) {
-                foreach ($line->allocations as $allocation) {
+                $allocatedNet = 0.0;
+                foreach ($line->allocations as $index => $allocation) {
+                    $netShare = $index === $line->allocations->count() - 1
+                        ? round($netLineAmount - $allocatedNet, 2)
+                        : round($netLineAmount * ((float) $allocation->amount / max(0.01, (float) $line->allocations->sum('amount'))), 2);
+                    $allocatedNet += $netShare;
+                    $discountShareForAllocation = $netLineAmount > 0
+                        ? round($discountShare * ($netShare / $netLineAmount), 2)
+                        : 0.0;
                     $result[] = [
                         'finance_account_id' => $accountId,
-                        'description' => $line->obligation?->item_title ?? 'Membership income',
+                        'description' => $obligation?->item_title ?? 'Membership income',
                         'cost_center_type' => $allocation->scope_type,
                         'cost_center_id' => $allocation->scope_id,
                         'debit' => '0',
-                        'credit' => (string) $allocation->amount,
+                        'credit' => number_format($netShare + $discountShareForAllocation, 2, '.', ''),
                     ];
+                    if ($discountShareForAllocation > 0) {
+                        $result[] = [
+                            'finance_account_id' => $discountAccount->id,
+                            'description' => 'Membership discount - ' . ($obligation?->item_title ?? 'Membership payment'),
+                            'cost_center_type' => $allocation->scope_type,
+                            'cost_center_id' => $allocation->scope_id,
+                            'debit' => number_format($discountShareForAllocation, 2, '.', ''),
+                            'credit' => '0',
+                        ];
+                    }
                 }
             } else {
                 $result[] = [
                     'finance_account_id' => $accountId,
-                    'description' => $line->obligation?->item_title ?? 'Membership income',
+                    'description' => $obligation?->item_title ?? 'Membership income',
                     'cost_center_type' => $payment->collector_scope_type,
                     'cost_center_id' => $payment->collector_scope_id,
                     'debit' => '0',
-                    'credit' => (string) $line->amount,
+                    'credit' => number_format($grossLineAmount, 2, '.', ''),
                 ];
+                if ($discountShare > 0) {
+                    $result[] = [
+                        'finance_account_id' => $discountAccount->id,
+                        'description' => 'Membership discount - ' . ($obligation?->item_title ?? 'Membership payment'),
+                        'cost_center_type' => $payment->collector_scope_type,
+                        'cost_center_id' => $payment->collector_scope_id,
+                        'debit' => number_format($discountShare, 2, '.', ''),
+                        'credit' => '0',
+                    ];
+                }
             }
         }
 

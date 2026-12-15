@@ -120,6 +120,23 @@
                 </div>
             </div>
 
+            <div class="field">
+                <label class="inline-flex items-center gap-2" for="affects-membership-status">
+                    <input id="affects-membership-status" type="checkbox" wire:model.live="affectsMembershipStatus">
+                    <span>Affects membership status when overdue</span>
+                </label>
+                <div class="muted">When enabled, an unpaid obligation in this category can make an Active membership Dormant after its grace period.</div>
+                @error('affectsMembershipStatus')<span class="error">{{ $message }}</span>@enderror
+            </div>
+            @if ($affectsMembershipStatus)
+                <div class="field">
+                    <label for="grace-period-days">Grace period after due date (days)</label>
+                    <input id="grace-period-days" type="number" min="0" max="3650" wire:model="gracePeriodDays" required>
+                    <div class="muted">Use 0 to make the membership eligible for Dormant status on the due date itself.</div>
+                    @error('gracePeriodDays')<span class="error">{{ $message }}</span>@enderror
+                </div>
+            @endif
+
             @if (!$editingId)
                 <hr>
                 <h3>Initial rate</h3>
@@ -231,7 +248,7 @@
             <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>Category</th><th>Applies to</th><th>Current/latest rate</th><th>Frequency</th><th>Required</th><th>Family policy</th><th>Status</th><th>Actions</th></tr>
+                        <tr><th>Category</th><th>Applies to</th><th>Current/latest rate</th><th>Frequency</th><th>Required</th><th>Family policy</th><th>Overdue policy</th><th>Status</th><th>Actions</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($items as $item)
@@ -265,6 +282,14 @@
                                 </td>
                                 <td>{{ $item->is_mandatory ? 'Yes' : 'No' }}</td>
                                 <td>{{ ($item->family_payment_policy ?? 'individual') === 'mutual_spouse' ? 'Mutual spouse coverage' : 'Individual' }}</td>
+                                <td>
+                                    @if ($item->affects_membership_status)
+                                        <strong>Can make Dormant</strong>
+                                        <div class="muted">{{ $item->grace_period_days }} day grace period</div>
+                                    @else
+                                        <span class="muted">Does not affect status</span>
+                                    @endif
+                                </td>
                                 <td><span class="pill {{ $item->is_active ? 'ok' : 'off' }}">{{ $item->is_active ? 'Active' : 'Inactive' }}</span></td>
                                 <td>
                                     <div class="actions">

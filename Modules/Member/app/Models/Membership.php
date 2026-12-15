@@ -37,6 +37,7 @@ class Membership extends Model
         'ends_at',
         'status',
         'status_reason',
+        'status_reason_code',
         'metadata',
     ];
 

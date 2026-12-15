@@ -14,6 +14,7 @@ use Modules\Core\Models\Organization;
 use Modules\Member\Models\MembershipType;
 use Modules\Member\Models\MembershipApplication;
 use Modules\Member\Models\Member;
+use Modules\Member\Models\MemberPaymentObligation;
 use Modules\Member\Models\MembershipApplicationStatusHistory;
 use Modules\Member\Enums\MembershipApplicationStatus;
 use Modules\Member\Livewire\MembershipApplicationManagement;
@@ -676,6 +677,52 @@ class MembershipApplicationUiTest extends TestCase
 
         $this->get($this->organizationUrl($organization, '/membership/apply/profile-photo'))
             ->assertNotFound();
+    }
+
+
+    public function test_applicant_status_screen_displays_the_payment_quote_and_outstanding_balance(): void
+    {
+        $organization = Organization::factory()->create([
+            'slug' => 'apply-payment-quote-' . uniqid(),
+        ]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $user = auth()->user();
+
+        $application = MembershipApplication::query()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+            'membership_type_id' => null,
+            'status' => MembershipApplicationStatus::PENDING_PAYMENT,
+            'current_step' => 5,
+            'completed_steps' => [1, 2, 3, 4, 5],
+            'data' => [],
+            'submitted_at' => now(),
+        ]);
+
+        MemberPaymentObligation::query()->create([
+            'organization_id' => $organization->id,
+            'membership_application_id' => $application->id,
+            'item_title' => 'Membership Subscription',
+            'occurrence_key' => 'one-time',
+            'amount' => 50,
+            'discount_amount' => 5,
+            'payable_amount' => 45,
+            'paid_amount' => 10,
+            'currency' => 'KWD',
+            'status' => 'partially_paid',
+            'due_at' => now()->toDateString(),
+            'metadata' => [],
+        ]);
+
+        $this->get($this->organizationUrl($organization, '/membership/apply'))
+            ->assertOk()
+            ->assertSee('Membership payment quote')
+            ->assertSee('Membership Subscription')
+            ->assertSee('50.00')
+            ->assertSee('5.00')
+            ->assertSee('45.00')
+            ->assertSee('10.00')
+            ->assertSee('35.00');
     }
 
 }

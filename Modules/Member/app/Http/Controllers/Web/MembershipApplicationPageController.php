@@ -68,6 +68,12 @@ class MembershipApplicationPageController
                 ->view('member::organization.membership-application-status', [
                     'organization' => $organization,
                     'application' => $existingApplication,
+                    'paymentQuote' => $existingApplication->paymentObligations()
+                        ->with('paymentItem')
+                        ->where('status', '!=', 'cancelled')
+                        ->orderBy('due_at')
+                        ->orderBy('id')
+                        ->get(),
                     'spouseRequest' => \Modules\Member\Models\SpouseRelationshipRequest::query()
                         ->where('requester_application_id', $existingApplication->id)
                         ->where('status', 'pending')

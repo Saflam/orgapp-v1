@@ -29,6 +29,7 @@ use Modules\Member\Services\MemberProfileService;
 use Modules\Member\Services\MemberDependantService;
 use Modules\Member\Services\MemberDependantRelationshipService;
 use Modules\Member\Models\MembershipApplication;
+use Modules\Member\Models\MemberPayment;
 use Modules\Member\Models\MemberPaymentItem;
 use Modules\Member\Models\MemberPaymentObligation;
 use Modules\Member\Enums\MemberPaymentObligationStatus;
@@ -43,6 +44,7 @@ class AdminMemberProfileController extends Controller
 {
     public function show(int $member, CurrentOrganization $currentOrganization, AuthorizationService $authorization, MemberPaymentService $payments)
     {
+
         [$organization, $memberRecord, $unitContext] = $this->resolveAuthorizedMember($member, $currentOrganization, $authorization, 'view');
 
         $emergencyContacts = $memberRecord->user?->emergencyContacts ?? collect();
@@ -78,26 +80,38 @@ class AdminMemberProfileController extends Controller
             ->where('status', 'active')
             ->sortByDesc(fn ($membership) => $membership->starts_at?->timestamp ?? 0)
             ->first();
-        $membershipForEdit = $activeMembership
-            ?? $memberRecord->memberships->sortByDesc(fn ($membership) => $membership->starts_at?->timestamp ?? 0)->first();
+        
+        $membershipForEdit = $activeMembership ?? $memberRecord->memberships->sortByDesc(fn ($membership) => $membership->starts_at?->timestamp ?? 0)->first();
+
         $profilePhotoUrl = $memberRecord->user?->getFirstMediaUrl('profile-photo');
         $adminNotes = $memberRecord->adminNotes()->with('author')->latest('created_at')->get();
-        $canViewPayments = $authorization->can(auth()->user(), 'membership.payment.view', $organizationContext)
-            || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.view', $unitContext));
-        $canManagePayments = $authorization->can(auth()->user(), 'membership.payment.receive', $organizationContext)
-            || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.receive', $unitContext));
+        $canViewPayments = $authorization->can(auth()->user(), 'membership.payment.view', $organizationContext) || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.view', $unitContext));
+        $canManagePayments = $authorization->can(auth()->user(), 'membership.payment.receive', $organizationContext) || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.receive', $unitContext));
         if ($canViewPayments) {
             // Bring due mandatory items up to date whenever the payment section
             // is opened. The scheduled command remains the normal daily generator;
             // this also makes the member profile accurate if the scheduler has
             // not run yet today.
-            $payments->pendingMemberObligations($memberRecord);
+           $payments->pendingMemberObligations($memberRecord);
         }
+
         $paymentObligations = $canViewPayments
             ? $memberRecord->paymentObligations()->where('organization_id', $organization->id)
                 ->with(['paymentItem', 'paymentItemRate', 'paymentLines.payment'])
                 ->orderByDesc('due_at')->get()
             : collect();
+
+        
+        $memberPayments = $canViewPayments
+            ? MemberPayment::query()
+                ->where('organization_id', $organization->id)
+                ->where('member_id', $memberRecord->id)
+                ->with(['receivedBy:id,name', 'lines.obligation'])
+                ->orderByDesc('received_at')
+                ->orderByDesc('id')
+                ->get()
+            : collect();
+
         $paymentItems = collect();
         if ($canManagePayments) {
             $membershipForPayments = $memberRecord->memberships()
@@ -179,10 +193,11 @@ class AdminMemberProfileController extends Controller
             })
             ->with('user')->orderBy('id')->limit(200)->get();
 
+
         return response()
             ->view('member::organization.admin-member-profile', compact(
                 'organization', 'memberRecord', 'canRequestUnitTransfer', 'pendingUnitTransfer', 'activeMembership', 'membershipForEdit', 'profilePhotoUrl', 'canEdit',
-                'adminNotes', 'paymentObligations', 'paymentItems', 'canViewPayments', 'canManagePayments', 'applications', 'moduleSections',
+                'adminNotes', 'paymentObligations', 'memberPayments', 'paymentItems', 'canViewPayments', 'canManagePayments', 'applications', 'moduleSections',
                 'emergencyContacts', 'identificationDocuments', 'activeSpouse', 'pendingSpouseInvitation', 'pendingSpouseRequest', 'eligibleSpouseMembers'
             ))
             ->header('Cache-Control', 'private, no-store');
@@ -727,6 +742,9 @@ class AdminMemberProfileController extends Controller
             if ($membershipRecord && isset($validated['status'])) {
                 $membershipRecord->status = $validated['status'];
                 $membershipRecord->status_reason = trim((string) ($validated['status_reason'] ?? '')) ?: null;
+                $membershipRecord->status_reason_code = $validated['status'] === MembershipStatus::ACTIVE->value
+                    ? null
+                    : 'manual';
                 $membershipRecord->save();
             }
         });

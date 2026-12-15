@@ -89,6 +89,7 @@ class FinanceAccountProvisioningService
                 ['code' => '2000', 'name' => 'Accounts Payable', 'account_type' => 'liability', 'normal_balance' => 'credit', 'cash_flow_category' => 'operating'],
                 ['code' => '3000', 'name' => 'Equity', 'account_type' => 'equity', 'normal_balance' => 'credit'],
                 ['code' => '4000', 'name' => 'Sales Income', 'account_type' => 'income', 'normal_balance' => 'credit', 'cash_flow_category' => 'operating'],
+                ['code' => '4100', 'name' => 'Membership Discounts', 'account_type' => 'income', 'normal_balance' => 'debit', 'cash_flow_category' => 'operating'],
                 ['code' => '5000', 'name' => 'General Expense', 'account_type' => 'expense', 'normal_balance' => 'debit', 'cash_flow_category' => 'operating'],
             ];
 

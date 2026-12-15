@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@page{margin:32px 38px}body{font-family:DejaVu Sans,sans-serif;color:#172b3a;font-size:11px}.top{border-bottom:3px solid #087f5b;padding-bottom:16px;margin-bottom:22px}.brand{font-size:20px;font-weight:bold;color:#087f5b}.muted{color:#64748b}.meta{width:100%;margin:18px 0}table.items{width:100%;border-collapse:collapse;margin-top:18px}th{background:#f1f5f9;text-align:left;color:#475569;font-size:9px;text-transform:uppercase}th,td{padding:10px 8px;border-bottom:1px solid #dbe3e8}.right{text-align:right}.totals{width:48%;margin:18px 0 0 auto}.totals td{padding:7px 8px}.grand{font-size:14px;font-weight:bold;color:#087f5b;border-top:2px solid #087f5b}.footer{margin-top:35px;padding-top:12px;border-top:1px solid #dbe3e8;color:#64748b;font-size:9px}
+</style></head><body>
+<div class="top"><div class="brand">{{ $organization->name }}</div><div class="muted">{{ $title }}</div></div>
+<table class="meta"><tr><td><strong>Member</strong><br>{{ $member->user?->name ?? 'Member' }}<br>{{ $member->display_membership_number ?? '' }}</td><td class="right"><strong>Statement No.</strong><br>{{ $number }}<br><span class="muted">{{ $issued_at?->format('d M Y') }}</span></td></tr></table>
+<table class="items"><thead><tr><th>Payment item</th><th class="right">Rate</th><th class="right">Discount</th><th class="right">Net rate</th></tr></thead><tbody>
+@foreach($lines as $line)<tr><td>{{ $line['title'] }}</td><td class="right">{{ $line['currency'] }} {{ number_format($line['rate'],2) }}</td><td class="right">{{ $line['currency'] }} {{ number_format($line['discount'],2) }}</td><td class="right">{{ $line['currency'] }} {{ number_format($line['net'],2) }}</td></tr>@endforeach
+<tr><td><strong>Total</strong></td><td class="right"><strong>{{ $currency }} {{ number_format($gross,2) }}</strong></td><td class="right"><strong>{{ $currency }} {{ number_format($discount,2) }}</strong></td><td class="right"><strong>{{ $currency }} {{ number_format($net,2) }}</strong></td></tr>
+</tbody></table>
+<table class="totals"><tr><td>Total amount</td><td class="right">{{ $currency }} {{ number_format($gross,2) }}</td></tr><tr><td>Total discount</td><td class="right">{{ $currency }} {{ number_format($discount,2) }}</td></tr><tr><td>Net payable</td><td class="right">{{ $currency }} {{ number_format($net,2) }}</td></tr><tr><td>Already paid</td><td class="right">{{ $currency }} {{ number_format($paid,2) }}</td></tr><tr class="grand"><td>Outstanding balance</td><td class="right">{{ $currency }} {{ number_format($balance,2) }}</td></tr></table>
+<div class="footer">This is a payment statement, not a receipt. It does not confirm that payment has been received.</div>
+</body></html>

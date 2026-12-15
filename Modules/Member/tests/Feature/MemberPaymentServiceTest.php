@@ -3,6 +3,7 @@ namespace Modules\Member\Tests\Feature;
 use App\Models\OrganizationMembership;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Unit;
@@ -35,12 +36,84 @@ class MemberPaymentServiceTest extends TestCase
         $this->assertCount(0,$service->syncOutstandingObligations($membership,'2026-12-31'));
     }
 
+    public function test_recurring_obligations_begin_on_the_first_configured_rate_date_and_use_effective_rates(): void
+    {
+        [$organization, $member, $membershipType, $membership] = $this->memberContext('2010-01-01');
+        $item = $this->item(
+            $organization,
+            $membershipType,
+            'subscription-fee',
+            'Subscription Fee',
+            true,
+            true,
+            'yearly',
+            'specific_date',
+            '12-31',
+            2,
+            [['scope_type' => 'unit', 'percentage' => 100]],
+        );
+
+        // The first rate is valid for 2012 only. The next rate remains valid
+        // indefinitely because effective_to is null.
+        $item->rates()->firstOrFail()->update([
+            'effective_from' => '2012-01-01',
+            'effective_to' => '2012-12-31',
+        ]);
+        $nextRate = MemberPaymentItemRate::create([
+            'member_payment_item_id' => $item->id,
+            'amount' => 5,
+            'currency' => 'INR',
+            'effective_from' => '2013-01-01',
+            'effective_to' => null,
+        ]);
+        $nextRate->allocations()->create(['scope_type' => 'unit', 'percentage' => 100]);
+
+        $created = app(MemberPaymentService::class)->syncOutstandingObligations($membership, '2013-12-31');
+
+        $this->assertCount(2, $created);
+        $this->assertSame(['2012-12-31', '2013-12-31'], $created->pluck('due_at')->map(fn ($date) => $date->toDateString())->all());
+        $this->assertSame(['2.00', '5.00'], $created->pluck('amount')->all());
+        $this->assertDatabaseMissing('member_payment_obligations', [
+            'membership_id' => $membership->id,
+            'occurrence_key' => 'yearly:2011-12-31',
+        ]);
+    }
+
+    public function test_recurring_obligations_do_not_generate_before_any_rate_is_configured(): void
+    {
+        [$organization, $member, $membershipType, $membership] = $this->memberContext('2010-01-01');
+        $item = MemberPaymentItem::create([
+            'organization_id' => $organization->id,
+            'membership_type_id' => $membershipType->id,
+            'title' => 'Subscription Fee',
+            'slug' => 'subscription-fee-no-rate',
+            'is_mandatory' => true,
+            'is_recurring' => true,
+            'recurring_period' => 'yearly',
+            'recurring_by' => 'specific_date',
+            'recurring_date' => '12-31',
+            'is_active' => true,
+            'metadata' => [],
+        ]);
+
+        $created = app(MemberPaymentService::class)->syncOutstandingObligations($membership, '2026-12-31');
+
+        $this->assertCount(0, $created);
+        $this->assertDatabaseMissing('member_payment_obligations', [
+            'membership_id' => $membership->id,
+            'member_payment_item_id' => $item->id,
+        ]);
+    }
+
     public function test_pending_member_payment_list_contains_unpaid_mandatory_items_and_excludes_paid_occurrence(): void
     {
         [$organization,$member,$membershipType,$membership]=$this->memberContext('2026-01-01');
         $service=$this->serviceItem($organization,$membershipType,'service-fee','Service Fee',50);
         $other=$this->serviceItem($organization,$membershipType,'welfare-fund','Welfare Fund',25);
         $serviceApp=app(MemberPaymentService::class);
+        // Reading the member's pending list must not generate obligations.
+        $this->assertCount(0, $serviceApp->pendingMemberObligations($member));
+        $this->assertDatabaseCount('member_payment_obligations', 0);
         $serviceApp->syncOutstandingObligations($membership,'2026-01-01');
         $obligations=$serviceApp->pendingMemberObligations($member);
         $this->assertCount(2,$obligations);
@@ -265,5 +338,71 @@ class MemberPaymentServiceTest extends TestCase
         ]);
     }
 
+
+
+    public function test_payment_reactivates_membership_made_dormant_by_overdue_payment(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-02-01 10:00:00'));
+
+        try {
+            [$organization, $member, $membershipType, $membership] = $this->memberContext('2026-01-01');
+            $item = $this->serviceItem($organization, $membershipType, 'subscription', 'Subscription', 50);
+            $item->update([
+                'affects_membership_status' => true,
+                'grace_period_days' => 30,
+            ]);
+            $service = app(MemberPaymentService::class);
+            $obligation = $service->syncOutstandingObligations($membership, '2026-01-01')->firstOrFail();
+
+            $membership->update([
+                'status' => MembershipStatus::DORMANT,
+                'status_reason' => 'Overdue payment: Subscription',
+                'status_reason_code' => 'payment_overdue',
+            ]);
+
+            $service->recordPayment(
+                [$obligation],
+                User::factory()->create(),
+                'unit',
+                $member->unit_id,
+                'cash',
+                'REACTIVATE-001',
+            );
+
+            $this->assertSame(MembershipStatus::ACTIVE, $membership->fresh()->status);
+            $this->assertNull($membership->fresh()->status_reason_code);
+            $this->assertNull($membership->fresh()->status_reason);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_payment_does_not_reactivate_payment_dormant_membership_while_another_status_affecting_overdue_obligation_remains(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-02-01 10:00:00'));
+
+        try {
+            [$organization, $member, $membershipType, $membership] = $this->memberContext('2026-01-01');
+            $firstItem = $this->serviceItem($organization, $membershipType, 'subscription-a', 'Subscription A', 50);
+            $firstItem->update(['affects_membership_status' => true, 'grace_period_days' => 30]);
+            $secondItem = $this->serviceItem($organization, $membershipType, 'subscription-b', 'Subscription B', 25);
+            $secondItem->update(['affects_membership_status' => true, 'grace_period_days' => 30]);
+
+            $service = app(MemberPaymentService::class);
+            $obligations = $service->syncOutstandingObligations($membership, '2026-01-01');
+            $first = $obligations->firstWhere('member_payment_item_id', $firstItem->id);
+            $membership->update([
+                'status' => MembershipStatus::DORMANT,
+                'status_reason_code' => 'payment_overdue',
+            ]);
+
+            $service->recordPayment([$first], User::factory()->create(), 'unit', $member->unit_id);
+
+            $this->assertSame(MembershipStatus::DORMANT, $membership->fresh()->status);
+            $this->assertSame('payment_overdue', $membership->fresh()->status_reason_code);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 
 }

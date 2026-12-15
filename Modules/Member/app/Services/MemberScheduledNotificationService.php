@@ -42,7 +42,6 @@ class MemberScheduledNotificationService
                     $items = MemberPaymentItem::query()
                         ->where('organization_id', $member->organization_id)
                         ->where('is_active', true)
-                        ->where('is_mandatory', true)
                         ->where('is_recurring', true)
                         ->where(function ($query) use ($membership): void {
                             $query->whereNull('membership_type_id')
@@ -186,7 +185,77 @@ class MemberScheduledNotificationService
                         continue;
                     }
 
-                    $this->membershipLifecycle->markDormant($membership);
+                    $this->membershipLifecycle->markDormant(
+                        $membership,
+                        'membership_expired',
+                        'Membership reached its configured expiry date.',
+                    );
+                    $updated++;
+                }
+            });
+
+        return $updated;
+    }
+
+    /**
+     * Move an Active membership to Dormant when at least one outstanding
+     * obligation belongs to a category configured to affect membership status
+     * and its due date plus grace period has been reached.
+     */
+    public function markOverduePaymentMembershipsDormant(?Carbon $today = null): int
+    {
+        $today ??= now()->startOfDay();
+        $updated = 0;
+
+        Membership::query()
+            ->with('member')
+            ->where('status', MembershipStatus::ACTIVE)
+            ->orderBy('id')
+            ->chunkById(100, function (Collection $memberships) use ($today, &$updated): void {
+                foreach ($memberships as $membership) {
+                    $qualifyingObligation = $membership->paymentObligations()
+                        ->with('paymentItem')
+                        ->whereIn('status', ['pending', 'partially_paid'])
+                        ->whereColumn('payable_amount', '>', 'paid_amount')
+                        ->get()
+                        ->first(function (MemberPaymentObligation $obligation) use ($today): bool {
+                            $item = $obligation->paymentItem;
+
+                            if (
+                                $item === null
+                                || ! $item->affects_membership_status
+                                || $item->grace_period_days === null
+                                || $obligation->due_at === null
+                            ) {
+                                return false;
+                            }
+
+                            return $obligation->due_at
+                                ->copy()
+                                ->startOfDay()
+                                ->addDays($item->grace_period_days)
+                                ->lte($today);
+                        });
+
+                    if ($qualifyingObligation === null) {
+                        continue;
+                    }
+
+                    $membership->refresh();
+                    if ($membership->status !== MembershipStatus::ACTIVE) {
+                        continue;
+                    }
+
+                    $this->membershipLifecycle->markDormant(
+                        $membership,
+                        'payment_overdue',
+                        sprintf(
+                            'Overdue payment: %s (due %s; grace period %d days).',
+                            $qualifyingObligation->item_title,
+                            $qualifyingObligation->due_at->toDateString(),
+                            $qualifyingObligation->paymentItem->grace_period_days,
+                        ),
+                    );
                     $updated++;
                 }
             });

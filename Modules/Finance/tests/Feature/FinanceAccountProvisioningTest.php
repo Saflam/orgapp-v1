@@ -41,4 +41,22 @@ class FinanceAccountProvisioningTest extends TestCase
             'parent_id' => $parent->id,
         ]);
     }
+    public function test_membership_discount_contra_income_account_is_provisioned(): void
+    {
+        $organization = Organization::factory()->create();
+        $scope = app(FinanceScopeService::class)->organizationScope($organization);
+
+        app(FinanceAccountProvisioningService::class)->provisionDefaults($organization, $scope);
+
+        $this->assertDatabaseHas('finance_accounts', [
+            'organization_id' => $organization->id,
+            'finance_scope_id' => $scope->id,
+            'code' => '4100',
+            'name' => 'Membership Discounts',
+            'account_type' => 'income',
+            'normal_balance' => 'debit',
+            'is_active' => true,
+        ]);
+    }
+
 }

@@ -40,6 +40,10 @@ Route::middleware(['auth', 'organization', 'organization.access'])
             ->whereNumber('member')->middleware('module:Member')->name('member.profile.payment-obligations.store');
         Route::post('/organization/members/{member}/payments', [AdminMemberProfileController::class, 'collectMemberPayment'])
             ->whereNumber('member')->middleware('module:Member')->name('member.profile.payments.store');
+        Route::get('/organization/members/{member}/payment-statement', [\Modules\Member\Http\Controllers\Web\MemberPaymentDocumentController::class, 'statement'])->whereNumber('member')->middleware('module:Member')->name('member.profile.payment-statement');
+        Route::post('/organization/members/{member}/payment-statement/email', [\Modules\Member\Http\Controllers\Web\MemberPaymentDocumentController::class, 'sendStatement'])->whereNumber('member')->middleware('module:Member')->name('member.profile.payment-statement.email');
+        Route::get('/organization/members/{member}/payments/{payment}/receipt', [\Modules\Member\Http\Controllers\Web\MemberPaymentDocumentController::class, 'receipt'])->whereNumber('member')->whereNumber('payment')->middleware('module:Member')->name('member.profile.payment-receipt');
+        Route::post('/organization/members/{member}/payments/{payment}/receipt/email', [\Modules\Member\Http\Controllers\Web\MemberPaymentDocumentController::class, 'emailReceipt'])->whereNumber('member')->whereNumber('payment')->middleware('module:Member')->name('member.profile.payment-receipt.email');
         Route::post('/organization/members/{member}/spouses/invite', [AdminSpouseManagementController::class, 'invite'])
             ->whereNumber('member')->middleware('module:Member')->name('member.profile.spouses.invite');
         Route::post('/organization/members/{member}/spouses/request-existing', [AdminSpouseManagementController::class, 'requestExisting'])
@@ -104,6 +108,8 @@ Route::middleware(['auth', 'organization', 'organization.access'])
             ->name('member.membership-application.media');
         Route::get('/organization/payment-categories', MemberPaymentCategoryManagement::class)
             ->name('member.payment-categories');
+        Route::get('/organization/member-payments/obligations/{obligation}/modal', [MemberPaymentManagementController::class, 'obligationModal'])
+            ->whereNumber('obligation')->middleware('module:Member')->name('member.payments.obligations.modal');
         Route::get('/organization/member-payments', [MemberPaymentManagementController::class, 'index'])
             ->middleware('module:Member')
             ->name('member.payments.index');

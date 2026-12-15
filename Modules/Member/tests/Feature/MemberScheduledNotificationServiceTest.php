@@ -337,4 +337,121 @@ class MemberScheduledNotificationServiceTest extends TestCase
         $this->assertSame(0, $service->markExpiredMembershipsDormant($today));
     }
 
+
+    public function test_overdue_payment_category_moves_membership_to_dormant_only_after_its_grace_period(): void
+    {
+        Queue::fake();
+        $organization = Organization::factory()->create();
+        $user = User::factory()->create();
+        $member = Member::factory()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+        ]);
+        $unit = Unit::factory()->create(['organization_id' => $organization->id]);
+        $member->update(['unit_id' => $unit->id]);
+        $type = MembershipType::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Primary',
+            'code' => 'PRIMARY',
+            'is_active' => true,
+            'metadata' => [],
+        ]);
+        $membership = Membership::query()->create([
+            'member_id' => $member->id,
+            'membership_type_id' => $type->id,
+            'status' => MembershipStatus::ACTIVE,
+            'starts_at' => '2026-01-01',
+            'ends_at' => null,
+            'metadata' => [],
+        ]);
+        $item = MemberPaymentItem::query()->create([
+            'organization_id' => $organization->id,
+            'membership_type_id' => $type->id,
+            'title' => 'Annual Subscription',
+            'slug' => 'annual-subscription',
+            'is_mandatory' => true,
+            'is_recurring' => false,
+            'is_active' => true,
+            'affects_membership_status' => true,
+            'grace_period_days' => 30,
+            'metadata' => [],
+        ]);
+        $rate = MemberPaymentItemRate::query()->create([
+            'member_payment_item_id' => $item->id,
+            'amount' => 100,
+            'currency' => 'KWD',
+            'effective_from' => '2025-01-01',
+        ]);
+        $rate->allocations()->create(['scope_type' => 'unit', 'percentage' => 100]);
+
+        app(\Modules\Member\Services\MemberPaymentService::class)
+            ->syncOutstandingObligations($membership, '2026-01-01');
+
+        $service = app(MemberScheduledNotificationService::class);
+        $this->assertSame(0, $service->markOverduePaymentMembershipsDormant(Carbon::parse('2026-01-30')));
+        $this->assertSame(MembershipStatus::ACTIVE, $membership->fresh()->status);
+
+        $this->assertSame(1, $service->markOverduePaymentMembershipsDormant(Carbon::parse('2026-01-31')));
+        $this->assertSame(MembershipStatus::DORMANT, $membership->fresh()->status);
+        $this->assertSame('payment_overdue', $membership->fresh()->status_reason_code);
+        $this->assertSame(0, $service->markOverduePaymentMembershipsDormant(Carbon::parse('2026-02-01')));
+    }
+
+    public function test_overdue_category_without_status_impact_does_not_make_membership_dormant(): void
+    {
+        Queue::fake();
+        $organization = Organization::factory()->create();
+        $user = User::factory()->create();
+        $member = Member::factory()->create([
+            'organization_id' => $organization->id,
+            'user_id' => $user->id,
+        ]);
+        $unit = Unit::factory()->create(['organization_id' => $organization->id]);
+        $member->update(['unit_id' => $unit->id]);
+        $type = MembershipType::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Primary',
+            'code' => 'PRIMARY',
+            'is_active' => true,
+            'metadata' => [],
+        ]);
+        $membership = Membership::query()->create([
+            'member_id' => $member->id,
+            'membership_type_id' => $type->id,
+            'status' => MembershipStatus::ACTIVE,
+            'starts_at' => '2026-01-01',
+            'ends_at' => null,
+            'metadata' => [],
+        ]);
+        $item = MemberPaymentItem::query()->create([
+            'organization_id' => $organization->id,
+            'membership_type_id' => $type->id,
+            'title' => 'Welfare Fund',
+            'slug' => 'welfare-fund',
+            'is_mandatory' => true,
+            'is_recurring' => false,
+            'is_active' => true,
+            'affects_membership_status' => false,
+            'grace_period_days' => 0,
+            'metadata' => [],
+        ]);
+        $rate = MemberPaymentItemRate::query()->create([
+            'member_payment_item_id' => $item->id,
+            'amount' => 25,
+            'currency' => 'KWD',
+            'effective_from' => '2025-01-01',
+        ]);
+        $rate->allocations()->create(['scope_type' => 'unit', 'percentage' => 100]);
+
+        app(\Modules\Member\Services\MemberPaymentService::class)
+            ->syncOutstandingObligations($membership, '2026-01-01');
+
+        $this->assertSame(
+            0,
+            app(MemberScheduledNotificationService::class)
+                ->markOverduePaymentMembershipsDormant(Carbon::parse('2026-12-15')),
+        );
+        $this->assertSame(MembershipStatus::ACTIVE, $membership->fresh()->status);
+    }
+
 }
