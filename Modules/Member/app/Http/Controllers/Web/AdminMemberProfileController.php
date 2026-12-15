@@ -41,7 +41,7 @@ use libphonenumber\PhoneNumberUtil;
 
 class AdminMemberProfileController extends Controller
 {
-    public function show(int $member, CurrentOrganization $currentOrganization, AuthorizationService $authorization)
+    public function show(int $member, CurrentOrganization $currentOrganization, AuthorizationService $authorization, MemberPaymentService $payments)
     {
         [$organization, $memberRecord, $unitContext] = $this->resolveAuthorizedMember($member, $currentOrganization, $authorization, 'view');
 
@@ -86,6 +86,13 @@ class AdminMemberProfileController extends Controller
             || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.view', $unitContext));
         $canManagePayments = $authorization->can(auth()->user(), 'membership.payment.receive', $organizationContext)
             || ($unitContext !== null && $authorization->can(auth()->user(), 'membership.payment.receive', $unitContext));
+        if ($canViewPayments) {
+            // Bring due mandatory items up to date whenever the payment section
+            // is opened. The scheduled command remains the normal daily generator;
+            // this also makes the member profile accurate if the scheduler has
+            // not run yet today.
+            $payments->pendingMemberObligations($memberRecord);
+        }
         $paymentObligations = $canViewPayments
             ? $memberRecord->paymentObligations()->where('organization_id', $organization->id)
                 ->with(['paymentItem', 'paymentItemRate', 'paymentLines.payment'])
@@ -93,12 +100,15 @@ class AdminMemberProfileController extends Controller
             : collect();
         $paymentItems = collect();
         if ($canManagePayments) {
-            $activeMembershipForPayments = $memberRecord->memberships()->where('status', 'active')->latest('id')->first();
-            if ($activeMembershipForPayments) {
+            $membershipForPayments = $memberRecord->memberships()
+                ->whereIn('status', [MembershipStatus::ACTIVE, MembershipStatus::DORMANT])
+                ->latest('id')
+                ->first();
+            if ($membershipForPayments) {
                 $paymentItems = MemberPaymentItem::query()->where('organization_id', $organization->id)
                     ->where('is_active', true)
-                    ->where(function ($query) use ($activeMembershipForPayments) {
-                        $query->whereNull('membership_type_id')->orWhere('membership_type_id', $activeMembershipForPayments->membership_type_id);
+                    ->where(function ($query) use ($membershipForPayments) {
+                        $query->whereNull('membership_type_id')->orWhere('membership_type_id', $membershipForPayments->membership_type_id);
                     })->with('rates')->orderBy('title')->get();
             }
         }

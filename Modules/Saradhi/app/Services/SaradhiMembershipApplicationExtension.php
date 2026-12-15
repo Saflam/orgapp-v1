@@ -148,10 +148,11 @@ class SaradhiMembershipApplicationExtension implements MembershipApplicationExte
         }
 
         if ($introducerMid !== null && $introducerMid !== '') {
-            $introducer = Member::query()
-                ->where('organization_id', $organization->id)
-                ->where('membership_number', $introducerMid)
-                ->first();
+            $introducerQuery = Member::query()
+                ->where('organization_id', $organization->id);
+            app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                ->apply($introducerQuery, (string) $introducerMid, 'membership_number');
+            $introducer = $introducerQuery->first();
 
             if (! $introducer) {
                 $errors['introducer_mid'][] =

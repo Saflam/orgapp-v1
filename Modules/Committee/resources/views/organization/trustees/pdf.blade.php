@@ -31,7 +31,7 @@
                 <tr>
                     <td>{{ $trustee->trustee_id }}</td>
                     <td>{{ $trustee->member?->user?->name ?: 'Unnamed member' }}</td>
-                    <td>{{ $trustee->member?->membership_number ?: '—' }}</td>
+                    <td>{{ $trustee->member?->display_membership_number ?: '—' }}</td>
                     <td>{{ $trustee->member?->unit?->name ?: '—' }}</td>
                     <td>{{ $appointment?->appointed_at?->format('d M Y') ?: '—' }}</td>
                     @if($title === 'Active Trustees')

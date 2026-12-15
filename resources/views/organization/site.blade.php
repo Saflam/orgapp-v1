@@ -4,7 +4,6 @@
 @section('description', data_get($branding, 'tagline', 'Official website and services for ' . $organization->name))
 
 @push('head')
-    <link rel="icon" href="{{ $faviconPath }}">
     <link rel="manifest" href="{{ route('organization.manifest') }}">
     <meta name="theme-color" content="{{ $primaryColor }}">
     <meta name="apple-mobile-web-app-capable" content="yes">

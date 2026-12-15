@@ -28,6 +28,12 @@
                     </ul>
                 </div>
             @endif
+            <div class="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" aria-live="polite">
+                <div class="flex items-center justify-between gap-3">
+                    <span>Code expires in</span>
+                    <strong id="otp-expiry-countdown" class="font-semibold tabular-nums text-slate-900">05:00</strong>
+                </div>
+            </div>
             <form method="POST" action="{{ route('login.verify') }}" class="space-y-5">
                 @csrf
                 <x-ui.field label="Six-digit code" name="code" type="text" required inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" placeholder="000000" :error="$errors->first('code')" />
@@ -42,9 +48,47 @@
             </form>
             <div class="mt-6 border-t border-slate-100 pt-5 text-center">
                 <p class="text-sm text-slate-500">Didn't receive the code?</p>
-                <a href="{{ route('login') }}" class="mt-1 inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Try another email address</a>
+                <form method="POST" action="{{ route('login.verify.resend') }}" class="mt-1">
+                    @csrf
+                    <button id="resend-otp-button" type="submit" disabled class="inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-slate-400 disabled:cursor-not-allowed enabled:text-emerald-900 enabled:hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                        Resend OTP <span id="resend-otp-countdown" class="ml-1 tabular-nums">(00:30)</span>
+                    </button>
+                </form>
+                <a href="{{ route('login') }}" class="mt-2 inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Try another email address</a>
             </div>
         </x-ui.card>
     </main>
 </div>
+<script>
+(() => {
+    const expiryElement = document.getElementById('otp-expiry-countdown');
+    const resendButton = document.getElementById('resend-otp-button');
+    const resendCountdown = document.getElementById('resend-otp-countdown');
+    if (!expiryElement || !resendButton || !resendCountdown) return;
+
+    const expiresAt = Number(@json($otpExpiresAt));
+    const resendAvailableAt = Number(@json($resendAvailableAt));
+    const format = (milliseconds) => {
+        const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+        return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    };
+
+    const updateTimers = () => {
+        const now = Date.now();
+        const expiryRemaining = expiresAt - now;
+        expiryElement.textContent = format(expiryRemaining);
+        if (expiryRemaining <= 0) {
+            expiryElement.textContent = 'Expired';
+            expiryElement.classList.add('text-rose-700');
+        }
+
+        const resendRemaining = resendAvailableAt - now;
+        resendButton.disabled = resendRemaining > 0;
+        resendCountdown.textContent = resendRemaining > 0 ? `(${format(resendRemaining)})` : '';
+    };
+
+    updateTimers();
+    window.setInterval(updateTimers, 1000);
+})();
+</script>
 @endsection

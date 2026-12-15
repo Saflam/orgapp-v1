@@ -28,6 +28,7 @@ Route::get('/login', [EmailOtpLoginController::class, 'showLogin'])->name('login
 Route::middleware('guest')->group(function () {
     Route::post('/login/otp', [EmailOtpLoginController::class, 'requestOtp'])->name('login.request-otp');
     Route::get('/login/verify', [EmailOtpLoginController::class, 'showVerify'])->name('login.verify.form');
+    Route::post('/login/verify/resend', [EmailOtpLoginController::class, 'resendOtp'])->middleware('throttle:3,1')->name('login.verify.resend');
     Route::post('/login/verify', [EmailOtpLoginController::class, 'verifyOtp'])->name('login.verify');
 });
 

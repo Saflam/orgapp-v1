@@ -140,10 +140,12 @@ class TrusteeDirectoryController
                     $builder->where('trustee_id', (int) $search);
                 }
                 $builder->orWhereHas('member', function (Builder $memberQuery) use ($search): void {
-                    $memberQuery->where('membership_number', 'like', '%' . $search . '%')
-                        ->orWhereHas('user', fn (Builder $userQuery) => $userQuery
-                            ->where('name', 'like', '%' . $search . '%')
-                            ->orWhere('email', 'like', '%' . $search . '%'));
+                    app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                        ->apply($memberQuery, $search, 'membership_number');
+                    $pattern = '%'.mb_strtolower($search).'%';
+                    $memberQuery->orWhereHas('user', fn (Builder $userQuery) => $userQuery
+                        ->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$pattern]));
                 });
             });
         }

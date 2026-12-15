@@ -84,6 +84,33 @@ class MemberSearchServiceTest extends TestCase
         );
     }
 
+    public function test_hidden_prefix_members_can_be_found_using_only_the_numeric_sequence(): void
+    {
+        $organization = Organization::factory()->create();
+        app(\Modules\Core\Services\MembershipNumberDisplayService::class)->configure($organization, false);
+
+        $membershipType = MembershipType::create([
+            'organization_id' => $organization->id,
+            'name' => 'Regular',
+            'code' => 'NUM-ONLY',
+            'is_active' => true,
+        ]);
+
+        $member = Member::factory()->forOrganization($organization)->create([
+            'membership_number' => 'SAA-10000',
+        ]);
+        $member->memberships()->create([
+            'membership_type_id' => $membershipType->id,
+            'starts_at' => now()->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $results = app(MemberSearchService::class)->search($organization->id, '10000');
+
+        $this->assertSame([$member->id], $results->modelKeys());
+        $this->assertSame('10000', app(MemberSearchService::class)->toSuggestion($results->first())['membership_number']);
+    }
+
     public function test_it_returns_no_results_for_terms_shorter_than_two_characters(): void
     {
         $organization = Organization::factory()->create();

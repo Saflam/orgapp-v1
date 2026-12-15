@@ -15,7 +15,7 @@
                 <div class="mt-4 border-t border-slate-200 pt-4">
                     <p class="text-xs uppercase tracking-wider text-slate-500">Primary member</p>
                     <p class="mt-1 font-semibold">{{ $member->user?->name }}</p>
-                    <p class="mt-2 text-sm text-slate-600">Membership number: {{ $member->membership_number ?: 'Not assigned' }}</p>
+                    <p class="mt-2 text-sm text-slate-600">Membership number: {{ $member->display_membership_number ?: 'Not assigned' }}</p>
                 </div>
             </div>
         @else
@@ -23,7 +23,7 @@
                 <p class="text-xs uppercase tracking-wider text-slate-500">Member</p>
                 <p class="mt-1 text-lg font-semibold">{{ $member->user?->name }}</p>
                 <p class="mt-4 text-xs uppercase tracking-wider text-slate-500">Membership number</p>
-                <p class="mt-1 font-semibold">{{ $member->membership_number ?: 'Not assigned' }}</p>
+                <p class="mt-1 font-semibold">{{ $member->display_membership_number ?: 'Not assigned' }}</p>
                 <p class="mt-4 text-xs uppercase tracking-wider text-slate-500">Unit</p>
                 <p class="mt-1 font-semibold">{{ $member->unit?->name ?? 'Not assigned' }}</p>
                 <p class="mt-4 text-xs uppercase tracking-wider text-slate-500">Status</p>

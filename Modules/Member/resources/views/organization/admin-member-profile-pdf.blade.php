@@ -75,7 +75,7 @@
     <h1>Member Profile</h1>
     <div class="meta">
         <strong>{{ $user?->name ?? 'Unnamed member' }}</strong><br>
-        <span class="muted">Membership number:</span> {{ $memberRecord->membership_number ?: 'Not assigned' }}
+        <span class="muted">Membership number:</span> {{ $memberRecord->display_membership_number ?: 'Not assigned' }}
         &nbsp; | &nbsp; <span class="muted">Unit:</span> {{ $memberRecord->unit?->name ?? 'No unit assigned' }}<br>
         <span class="muted">Date joined:</span> {{ $formatDate($memberRecord->joined_at) }}
     </div>
@@ -136,7 +136,7 @@
 
 <h2>Membership details</h2>
 <table>
-    <tr><td class="label">Membership number</td><td>{{ $memberRecord->membership_number ?: 'Not assigned' }}</td></tr>
+    <tr><td class="label">Membership number</td><td>{{ $memberRecord->display_membership_number ?: 'Not assigned' }}</td></tr>
     <tr><td class="label">Current status</td><td>{{ $activeMembership ? $displayStatus($activeMembership->status) : 'No active membership' }}</td></tr>
     <tr><td class="label">Membership type</td><td>{{ $activeMembership?->membershipType?->name ?? 'Not available' }}</td></tr>
     <tr><td class="label">Start date</td><td>{{ $formatDate($activeMembership?->starts_at) }}</td></tr>

@@ -56,6 +56,14 @@ class MemberService
                 )
             );
 
+            if (filled($member->membership_number)) {
+                $organization = \Modules\Core\Models\Organization::query()->findOrFail($organizationId);
+                app(\Modules\Core\Services\MembershipNumberDisplayService::class)
+                    ->lockDefaultOnFirstNumber($organization);
+                app(MembershipNumberService::class)
+                    ->observeManualNumber($organization, (string) $member->membership_number);
+            }
+
             app(MemberUnitHistoryService::class)->ensureInitial($member);
 
             $userDetailData = array_intersect_key(

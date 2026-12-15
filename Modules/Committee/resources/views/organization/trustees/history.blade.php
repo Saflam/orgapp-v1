@@ -43,7 +43,7 @@
                         <tr>
                             <td class="px-4 py-3 font-semibold">{{ $trustee->trustee_id }}</td>
                             <td class="px-4 py-3">{{ $trustee->member?->user?->name ?: 'Unnamed member' }}</td>
-                            <td class="px-4 py-3">{{ $trustee->member?->membership_number ?: '—' }}</td>
+                            <td class="px-4 py-3">{{ $trustee->member?->display_membership_number ?: '—' }}</td>
                             <td class="px-4 py-3">{{ $trustee->member?->unit?->name ?: '—' }}</td>
                             <td class="px-4 py-3">{{ $appointment?->appointed_at?->format('d M Y') ?: '—' }}</td>
                             <td class="px-4 py-3">{{ $appointment?->ended_at?->format('d M Y') ?: '—' }}</td>

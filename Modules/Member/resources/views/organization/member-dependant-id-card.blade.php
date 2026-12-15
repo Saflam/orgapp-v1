@@ -37,7 +37,7 @@
                 <section class="mt-4 rounded-lg border border-slate-200 p-3">
                     <p class="text-[11px] font-bold uppercase tracking-wide" style="color:var(--org-primary)">Parent / Primary Member</p>
                     <p class="mt-1 text-sm font-extrabold text-slate-900">{{ $member->user?->name }}</p>
-                    <p class="mt-1 text-sm text-slate-600">Membership No: {{ $member->membership_number ?: 'Pending' }}</p>
+                    <p class="mt-1 text-sm text-slate-600">Membership No: {{ $member->display_membership_number ?: 'Pending' }}</p>
                 </section>
                 <div class="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 p-3">
                     <img src="{{ $qrCodeDataUri }}" alt="Secure dependant verification QR code" class="h-24 w-24 shrink-0">

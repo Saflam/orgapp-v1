@@ -149,17 +149,20 @@ class MemberDirectory extends Component
         $query = Member::query()
             ->where('members.organization_id', $organization->id)
             ->whereIn('members.unit_id', $authorizedUnitIds)
-            ->with(['user', 'unit', 'memberships.membershipType']);
+            ->with(['organization:id,name,settings', 'user', 'unit', 'memberships.membershipType']);
 
         $search = trim($this->searchInput !== '' ? $this->searchInput : $this->search);
         if ($search !== '') {
             $query->where(function (Builder $builder) use ($search): void {
-                $builder->where('members.membership_number', 'like', '%' . $search . '%')
-                    ->orWhereHas('user', function (Builder $userQuery) use ($search): void {
-                        $userQuery->where('name', 'like', '%' . $search . '%')
-                            ->orWhere('email', 'like', '%' . $search . '%')
-                            ->orWhere('phone', 'like', '%' . $search . '%');
-                    });
+                app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                    ->apply($builder, $search, 'members.membership_number');
+
+                $pattern = '%'.mb_strtolower($search).'%';
+                $builder->orWhereHas('user', function (Builder $userQuery) use ($pattern): void {
+                    $userQuery->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
+                });
             });
         }
 
@@ -195,7 +198,7 @@ class MemberDirectory extends Component
                     $member->user?->name ?? 'Unnamed member',
                     $member->user?->email ?? '',
                     $member->user?->phone ?? '',
-                    $member->membership_number ?? '',
+                    $member->display_membership_number ?? '',
                     $member->unit?->name ?? 'Organization-wide',
                     \Illuminate\Support\Str::headline((string) $status),
                 ]);

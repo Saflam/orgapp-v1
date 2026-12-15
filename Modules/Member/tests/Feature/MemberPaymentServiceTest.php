@@ -114,6 +114,31 @@ class MemberPaymentServiceTest extends TestCase
     { $item=MemberPaymentItem::create(['organization_id'=>$organization->id,'membership_type_id'=>$type->id,'title'=>$title,'slug'=>$slug,'is_mandatory'=>$mandatory,'is_recurring'=>$recurring,'recurring_period'=>$period,'recurring_by'=>$by,'recurring_date'=>$date,'is_active'=>true,'metadata'=>[]]); $rate=MemberPaymentItemRate::create(['member_payment_item_id'=>$item->id,'amount'=>$amount,'currency'=>'INR','effective_from'=>'2026-01-01']); foreach($allocations as $a)$rate->allocations()->create($a); return $item; }
     private function memberContext(string $startsAt): array
     { $organization=Organization::factory()->create(['slug'=>'org-'.uniqid()]); $user=User::factory()->create(); OrganizationMembership::create(['organization_id'=>$organization->id,'user_id'=>$user->id,'status'=>'active']); $unit=Unit::factory()->create(['organization_id'=>$organization->id]); $type=MembershipType::create(['organization_id'=>$organization->id,'name'=>'Regular','code'=>'REG-'.uniqid(),'is_active'=>true,'metadata'=>[]]); $member=Member::create(['organization_id'=>$organization->id,'user_id'=>$user->id,'unit_id'=>$unit->id,'membership_number'=>'MEM-'.uniqid(),'joined_at'=>$startsAt,'metadata'=>[]]); $membership=Membership::create(['member_id'=>$member->id,'membership_type_id'=>$type->id,'starts_at'=>$startsAt,'status'=>'active','metadata'=>[]]); return [$organization,$member,$type,$membership]; }
+    public function test_optional_recurring_category_generates_an_obligation_on_its_specific_due_date(): void
+    {
+        [$organization, $member, $membershipType, $membership] = $this->memberContext('2026-01-01');
+        $item = $this->item(
+            $organization,
+            $membershipType,
+            'optional-yearly-dues',
+            'Optional Yearly Dues',
+            false,
+            true,
+            'yearly',
+            'specific_date',
+            '12-31',
+            100,
+            [['scope_type' => 'unit', 'percentage' => 100]],
+        );
+
+        $created = app(MemberPaymentService::class)->syncOutstandingObligations($membership, '2026-12-31');
+
+        $this->assertTrue($created->contains(fn ($obligation): bool =>
+            $obligation->member_payment_item_id === $item->id
+            && $obligation->due_at?->toDateString() === '2026-12-31'
+        ));
+    }
+
     public function test_daily_generation_creates_join_date_obligation_when_due(): void
     {
         $organization = Organization::factory()->create();
@@ -148,6 +173,44 @@ class MemberPaymentServiceTest extends TestCase
         $this->assertCount(2, $first);
         $this->assertCount(0, $second);
         $this->assertDatabaseCount('member_payment_obligations', 2);
+    }
+
+    public function test_dormant_member_can_receive_and_pay_a_manual_obligation_without_automatic_reactivation(): void
+    {
+        [$organization, $member, $membershipType, $membership] = $this->memberContext('2026-01-01');
+        $membership->update(['status' => MembershipStatus::DORMANT]);
+
+        $item = $this->serviceItem($organization, $membershipType, 'dormant-fee', 'Dormant Member Fee', 75);
+        $service = app(MemberPaymentService::class);
+        $obligation = $service->createMemberObligation($member, $item->id, '2026-10-01');
+
+        $this->assertSame($membership->id, $obligation->membership_id);
+        $this->assertSame(MembershipStatus::DORMANT, $membership->fresh()->status);
+        $this->assertTrue($service->pendingOrganizationObligations($organization->id)->contains('id', $obligation->id));
+
+        $service->recordPayment([$obligation], User::factory()->create(), 'unit', $member->unit_id);
+
+        $this->assertDatabaseHas('member_payment_obligations', [
+            'id' => $obligation->id,
+            'status' => MemberPaymentObligationStatus::PAID->value,
+        ]);
+        $this->assertSame(MembershipStatus::DORMANT, $membership->fresh()->status);
+    }
+
+    public function test_organization_pending_list_includes_due_one_time_obligations(): void
+    {
+        [$organization, $member, $membershipType, $membership] = $this->memberContext('2026-01-01');
+        $item = $this->serviceItem($organization, $membershipType, 'one-time-dues', 'One-time Dues', 40);
+        $service = app(MemberPaymentService::class);
+
+        // The scheduled generator creates due obligations. The organization list
+        // is deliberately read-only so loading the page cannot trigger a bulk scan.
+        $service->syncOutstandingObligations($membership, '2026-01-01');
+        $pending = $service->pendingOrganizationObligations($organization->id);
+
+        $this->assertTrue($pending->contains(fn ($obligation): bool =>
+            $obligation->member_id === $member->id && $obligation->member_payment_item_id === $item->id
+        ));
     }
 
     public function test_same_obligation_cannot_be_collected_twice(): void

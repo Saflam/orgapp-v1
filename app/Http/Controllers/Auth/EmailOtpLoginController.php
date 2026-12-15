@@ -8,40 +8,15 @@ use Illuminate\View\View;
 use Modules\Core\Models\OtpChallenge;
 use Modules\Core\Services\AuthenticationService;
 use App\Support\Organization\OrganizationResolver;
-use App\Models\OrganizationMembership;
-use Modules\Core\Data\AuthorizationContext;
-use Modules\Core\Services\AuthorizationService;
 
 class EmailOtpLoginController
 {
     public function showLogin(
         Request $request,
         OrganizationResolver $organizationResolver,
-        AuthorizationService $authorizationService,
     ): View|RedirectResponse {
         if ($request->user()) {
-            $destination = $this->destinationAfterLogin(
-                $request,
-                $organizationResolver,
-                $authorizationService,
-            );
-
-            $tenant = $organizationResolver->resolve($request->getHost());
-            $user = $request->user();
-            $isTenantAdministrator = $tenant !== null && (
-                $user->is_system_admin || $authorizationService->can(
-                    $user,
-                    'organization.settings.manage',
-                    new AuthorizationContext($tenant->id),
-                )
-            );
-
-            // A protected page such as /membership/apply takes precedence over
-            // the normal post-login destination, including for organization admins.
-            // Ignore stale authentication URLs to prevent a verification redirect loop.
-            $intended = $this->pullSafeIntendedDestination($request);
-
-            return redirect($intended ?? $destination);
+            return redirect()->to($this->homeDestination($request, $organizationResolver));
         }
 
         return view('auth.login');
@@ -61,6 +36,7 @@ class EmailOtpLoginController
         $request->session()->put([
             'auth.otp_challenge_id' => $result['challenge']->id,
             'auth.otp_email' => $validated['email'],
+            'auth.otp_resend_available_at' => now()->addSeconds(30)->timestamp,
         ]);
 
         return redirect()->route('login.verify.form')
@@ -74,16 +50,60 @@ class EmailOtpLoginController
                 ->withErrors(['email' => 'Request a sign-in code first.']);
         }
 
+        $challenge = OtpChallenge::query()->find($request->session()->get('auth.otp_challenge_id'));
+
+        if (! $challenge || $challenge->purpose !== 'login' || $challenge->channel !== 'email') {
+            $request->session()->forget(['auth.otp_challenge_id', 'auth.otp_email', 'auth.otp_resend_available_at']);
+
+            return redirect()->route('login')->withErrors(['email' => 'Request a new sign-in code.']);
+        }
+
         return view('auth.verify-otp', [
             'email' => $request->session()->get('auth.otp_email'),
+            'otpExpiresAt' => $challenge->expires_at->timestamp * 1000,
+            'resendAvailableAt' => ((int) $request->session()->get('auth.otp_resend_available_at', now()->timestamp)) * 1000,
         ]);
+    }
+
+    public function resendOtp(
+        Request $request,
+        AuthenticationService $authenticationService,
+        OrganizationResolver $organizationResolver,
+    ): RedirectResponse {
+        $challengeId = $request->session()->get('auth.otp_challenge_id');
+        $email = $request->session()->get('auth.otp_email');
+        $challenge = $challengeId ? OtpChallenge::query()->find($challengeId) : null;
+
+        if (! $challenge || ! is_string($email) || $challenge->purpose !== 'login' || $challenge->channel !== 'email' || strcasecmp($challenge->destination, $email) !== 0) {
+            $request->session()->forget(['auth.otp_challenge_id', 'auth.otp_email', 'auth.otp_resend_available_at']);
+
+            return redirect()->route('login')->withErrors(['email' => 'Your sign-in session has expired. Please request a new code.']);
+        }
+
+        $resendAvailableAt = (int) $request->session()->get('auth.otp_resend_available_at', 0);
+        if ($resendAvailableAt > now()->timestamp) {
+            return back()->with('status', 'Please wait before requesting another code.');
+        }
+
+        $organization = $organizationResolver->resolve($request->getHost());
+        $result = $authenticationService->requestEmailOtp($email, $organization);
+
+        // Only invalidate the previous code after the replacement has been issued.
+        $challenge->forceFill(['expires_at' => now()])->save();
+
+        $request->session()->put([
+            'auth.otp_challenge_id' => $result['challenge']->id,
+            'auth.otp_resend_available_at' => now()->addSeconds(30)->timestamp,
+        ]);
+
+        return redirect()->route('login.verify.form')
+            ->with('status', 'A new sign-in code has been sent.');
     }
 
     public function verifyOtp(
         Request $request,
         AuthenticationService $authenticationService,
         OrganizationResolver $organizationResolver,
-        AuthorizationService $authorizationService,
     ): RedirectResponse
     {
         $validated = $request->validate([
@@ -97,100 +117,26 @@ class EmailOtpLoginController
         $authenticationService->verifyEmailOtp($challenge, $validated['code'], (bool) ($validated['remember'] ?? false));
 
         $request->session()->regenerate();
-        $request->session()->forget(['auth.otp_challenge_id', 'auth.otp_email']);
+        $request->session()->forget(['auth.otp_challenge_id', 'auth.otp_email', 'auth.otp_resend_available_at']);
 
-        $destination = $this->destinationAfterLogin(
-            $request,
-            $organizationResolver,
-            $authorizationService,
-        );
-
-        $tenant = $organizationResolver->resolve($request->getHost());
-        $user = $request->user();
-        $isTenantAdministrator = $tenant !== null && $user && (
-            $user->is_system_admin || $authorizationService->can(
-                $user,
-                'organization.settings.manage',
-                new AuthorizationContext($tenant->id),
-            )
-        );
-
-        // Return to the page that initiated authentication (for example,
-        // /membership/apply). If there is no safe intended page, retain the
-        // existing role-aware destination, including the tenant-admin behavior.
-        $intended = $this->pullSafeIntendedDestination($request);
-
-        return redirect($intended ?? $destination)
+        // Browser login always lands on the public home page. The intended URL
+        // is deliberately ignored so roles, permissions, and protected-page
+        // redirects cannot change the post-login destination.
+        return redirect()->to($this->homeDestination($request, $organizationResolver))
             ->with('status', 'You are now signed in.');
     }
 
 
     /**
-     * Consume a same-host intended URL, excluding authentication endpoints.
-     * This keeps login/OTP flows from redirecting back to themselves and avoids
-     * accepting arbitrary external redirect destinations.
+     * Return the public homepage for the current host, whether central or tenant.
      */
-    private function pullSafeIntendedDestination(Request $request): ?string
-    {
-        $intended = $request->session()->pull('url.intended');
-
-        if (! is_string($intended) || trim($intended) === '') {
-            return null;
-        }
-
-        $host = parse_url($intended, PHP_URL_HOST);
-        if (is_string($host) && strcasecmp($host, $request->getHost()) !== 0) {
-            return null;
-        }
-
-        $path = parse_url($intended, PHP_URL_PATH);
-        if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
-            return null;
-        }
-
-        if (in_array($path, [
-            '/login',
-            '/login/otp',
-            '/login/verify',
-            '/register',
-            '/register/verify',
-        ], true)) {
-            return null;
-        }
-
-        $query = parse_url($intended, PHP_URL_QUERY);
-
-        return $path . (is_string($query) && $query !== '' ? '?' . $query : '');
-    }
-
-    private function destinationAfterLogin(
+    private function homeDestination(
         Request $request,
         OrganizationResolver $organizationResolver,
-        AuthorizationService $authorizationService,
     ): string {
-        $user = $request->user();
-        $organization = $organizationResolver->resolve($request->getHost());
-
-        if ($organization === null) {
-            return $user?->is_system_admin ? '/admin' : '/';
-        }
-
-        if ($user?->is_system_admin || ($user && $authorizationService->can(
-            $user,
-            'organization.settings.manage',
-            new AuthorizationContext($organization->id),
-        ))) {
-            // On an organization host, administrators belong in organization settings.
-            // /admin is reserved for the central system-administration host.
-            return '/organization/settings';
-        }
-
-        $isActiveMember = $user && OrganizationMembership::query()
-            ->where('organization_id', $organization->id)
-            ->where('user_id', $user->id)
-            ->where('status', 'active')
-            ->exists();
-
-        return $isActiveMember ? '/member/profile' : '/';
+        return $organizationResolver->resolve($request->getHost()) !== null
+            ? '/home'
+            : '/';
     }
+
 }

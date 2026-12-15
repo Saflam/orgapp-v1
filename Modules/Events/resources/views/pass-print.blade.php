@@ -53,10 +53,10 @@
                     <div class="label">Pass holder</div>
                     <div class="value">{{ $participantName }}</div>
                 </div>
-                @if($participant->member?->membership_number)
+                @if($participant->member?->display_membership_number)
                     <div>
                         <div class="label">Membership number</div>
-                        <div class="value">{{ $participant->member->membership_number }}</div>
+                        <div class="value">{{ $participant->member->display_membership_number }}</div>
                     </div>
                 @endif
                 <div>

@@ -144,7 +144,7 @@
                                 @if($member->user?->email)<div>{{ $member->user->email }}</div>@endif
                                 @if($member->user?->phone)<div class="md-sub">{{ $member->user->phone }}</div>@endif
                             </td>
-                            <td >{{ $member->membership_number ?: '—' }}</td>
+                            <td >{{ $member->display_membership_number ?: '—' }}</td>
                             <td >{{ $member->unit?->name ?? 'Organization-wide' }}</td>
                             <td >
                                 <span class="md-status">{{ \Illuminate\Support\Str::headline($currentStatus instanceof \BackedEnum ? $currentStatus->value : (string) $currentStatus) }}</span>

@@ -26,7 +26,7 @@ class MemberRelationshipResource extends JsonResource
                 'member',
                 fn () => [
                     'id' => $this->member->id,
-                    'membership_number' => $this->member->membership_number,
+                    'membership_number' => $this->member->display_membership_number,
                     'full_name' => $this->member->full_name,
                 ]
             ),
@@ -35,7 +35,7 @@ class MemberRelationshipResource extends JsonResource
                 'relatedMember',
                 fn () => [
                     'id' => $this->relatedMember->id,
-                    'membership_number' => $this->relatedMember->membership_number,
+                    'membership_number' => $this->relatedMember->display_membership_number,
                     'full_name' => $this->relatedMember->full_name,
                 ]
             ),

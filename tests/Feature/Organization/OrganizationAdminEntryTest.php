@@ -5,6 +5,7 @@ namespace Tests\Feature\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Organization;
+use Modules\Core\Services\OtpService;
 use Tests\TestCase;
 
 class OrganizationAdminEntryTest extends TestCase
@@ -50,17 +51,17 @@ class OrganizationAdminEntryTest extends TestCase
             ->assertSeeText('Logout');
     }
 
-    public function test_authenticated_visit_to_login_uses_role_aware_destination(): void
+    public function test_authenticated_system_admin_visiting_login_is_redirected_to_homepage(): void
     {
         $user = User::factory()->create(['is_system_admin' => true]);
 
         $this->actingAs($user)
             ->get('/login')
-            ->assertRedirect('/admin');
+            ->assertRedirect('/');
     }
 
 
-    public function test_authenticated_system_admin_on_tenant_host_is_redirected_to_organization_settings(): void
+    public function test_authenticated_system_admin_on_tenant_host_is_redirected_to_organization_homepage(): void
     {
         config([
             'app.deployment_mode' => 'multi',
@@ -77,7 +78,67 @@ class OrganizationAdminEntryTest extends TestCase
 
         $this->actingAs($user)
             ->get('http://org1.lvh.me:8000/login')
-            ->assertRedirect('/organization/settings');
+            ->assertRedirect('/home');
+    }
+
+    public function test_authenticated_regular_user_visiting_login_is_redirected_to_homepage(): void
+    {
+        $user = User::factory()->create(['is_system_admin' => false]);
+
+        $this->actingAs($user)
+            ->get('/login')
+            ->assertRedirect('/');
+    }
+
+    public function test_authenticated_regular_user_on_tenant_host_is_redirected_to_organization_homepage(): void
+    {
+        config([
+            'app.deployment_mode' => 'multi',
+            'app.organization_base_domain' => 'lvh.me',
+        ]);
+
+        Organization::factory()->create([
+            'slug' => 'org1',
+            'name' => 'Organization One',
+            'is_active' => true,
+        ]);
+
+        $user = User::factory()->create(['is_system_admin' => false]);
+
+        $this->actingAs($user)
+            ->get('http://org1.lvh.me:8000/login')
+            ->assertRedirect('/home');
+    }
+
+    public function test_otp_login_redirects_a_tenant_system_admin_to_the_organization_homepage(): void
+    {
+        config([
+            'app.deployment_mode' => 'multi',
+            'app.organization_base_domain' => 'lvh.me',
+        ]);
+
+        Organization::factory()->create([
+            'slug' => 'org1',
+            'name' => 'Organization One',
+            'is_active' => true,
+        ]);
+
+        $user = User::factory()->create(['is_system_admin' => true]);
+        $challenge = app(OtpService::class)->create(
+            $user,
+            'login',
+            'email',
+            $user->email,
+        );
+
+        $this->withSession([
+            'auth.otp_challenge_id' => $challenge['challenge']->id,
+            'auth.otp_email' => $user->email,
+        ])->post('http://org1.lvh.me:8000/login/verify', [
+            'code' => $challenge['code'],
+        ])->assertRedirect('/home');
+
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_non_member_profile_uses_authenticated_header_and_apply_membership_action(): void

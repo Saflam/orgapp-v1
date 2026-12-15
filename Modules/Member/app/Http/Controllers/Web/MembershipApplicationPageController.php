@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Modules\Member\Enums\MembershipApplicationStatus;
 use Modules\Member\Models\MembershipApplication;
+use Modules\Member\Models\Member;
 use Modules\Member\Models\SpouseMembershipInvitation;
 use Modules\Member\Services\MembershipApplicationService;
 use Modules\Core\Models\Unit;
@@ -23,7 +24,20 @@ class MembershipApplicationPageController
     public function show(Request $request, CurrentOrganization $currentOrganization)
     {
         $organization = $currentOrganization->get();
-        $authenticatedUser = request()->user();
+        $authenticatedUser = $request->user();
+
+        // A confirmed member must use the member portal, not submit another
+        // membership application for the same organization. Scope this check
+        // to the resolved organization so memberships in other tenants do not
+        // prevent a person from applying here.
+        $existingMember = Member::query()
+            ->where('organization_id', $organization->id)
+            ->where('user_id', $authenticatedUser->id)
+            ->exists();
+
+        if ($existingMember) {
+            return redirect()->route('organization.member.profile');
+        }
 
         // Do not let an applicant start a duplicate application while an earlier
         // submitted application is being processed (or after it was confirmed).

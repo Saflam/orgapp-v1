@@ -15,6 +15,34 @@
     </section>
 
     <section class="card">
+        <h2>Membership number format</h2>
+        <p class="muted">Choose whether this organization displays the generated prefix. This selection controls both display and sequence generation and cannot be changed after saving.</p>
+        @if ($membershipNumberModeLocked)
+            <div class="checkrow">
+                <div style="flex:1">
+                    <strong>{{ $membershipNumberShowPrefix === '1' ? 'Prefix visible' : 'Prefix hidden' }}</strong>
+                    <div class="muted">This membership-number mode is permanently locked.</div>
+                </div>
+                <span class="pill ok">Locked</span>
+            </div>
+            <p class="muted">{{ $membershipNumberShowPrefix === '1' ? 'Sequence: SAA-9999 → SAB-0001.' : 'Sequence: SAA-9999 → SAA-10000. Members can be searched using the numeric value alone.' }}</p>
+        @else
+            <form wire:submit="saveMembershipNumberMode">
+                <div class="field">
+                    <label for="membership-number-prefix-mode">Prefix display</label>
+                    <select id="membership-number-prefix-mode" wire:model="membershipNumberShowPrefix">
+                        <option value="1">Show prefix (SAA-0001)</option>
+                        <option value="0">Hide prefix (0001)</option>
+                    </select>
+                    @error('membershipNumberShowPrefix')<span class="error">{{ $message }}</span>@enderror
+                </div>
+                <p class="muted">With prefix visible, SAA-9999 is followed by SAB-0001. With prefix hidden, SAA-9999 is followed by SAA-10000. Hidden-prefix mode must be selected before the first membership number is issued.</p>
+                <div class="actions"><button class="btn" type="submit" wire:confirm="Save this membership-number mode permanently? It cannot be changed later.">Save and lock membership-number mode</button></div>
+            </form>
+        @endif
+    </section>
+
+    <section class="card">
         <h2>Organization UI theme</h2>
         <p class="muted">Choose the appearance used by the shared admin interface for this organization.</p>
         <form wire:submit="saveTheme">

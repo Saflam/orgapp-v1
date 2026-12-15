@@ -5,6 +5,7 @@ use Modules\Core\Http\Controllers\Api\AuthenticationController;
 use Modules\Core\Http\Controllers\Api\OrganizationController;
 use Modules\Core\Http\Controllers\Api\NotificationChannelController;
 use Modules\Core\Http\Controllers\Api\MetaWhatsAppWebhookController;
+use Modules\Core\Http\Controllers\Api\MembershipNumberDisplayController;
 
 Route::prefix('v1')->group(function () {
     Route::get('/webhooks/meta/whatsapp', [MetaWhatsAppWebhookController::class, 'verify']);
@@ -25,6 +26,7 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('system')->middleware('system.admin')->group(function () {
             Route::post('/organizations', [OrganizationController::class, 'store'],);
+            Route::put('/organizations/{organization}/membership-number-display', [MembershipNumberDisplayController::class, 'update']);
             Route::post('/organizations/{organization}/activate', [OrganizationController::class, 'activate'],);
             Route::post('/organizations/{organization}/deactivate', [OrganizationController::class, 'deactivate'],);
             Route::put('/organizations/{organization}/notification-channels/{channel}/default', [NotificationChannelController::class, 'organizationDefault'],);

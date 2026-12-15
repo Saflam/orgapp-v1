@@ -53,7 +53,7 @@ class CommitteeMemberManagement extends Component
         $this->authorizeManage();
         $member = Member::query()->where('organization_id', $this->organization()->id)->with('user')->whereKey($memberId)->firstOrFail();
         $this->memberId = (string) $member->id;
-        $this->memberSearch = trim((string) $member->user?->name) . ' · ' . ($member->membership_number ?: ('Member #' . $member->id));
+        $this->memberSearch = trim((string) $member->user?->name) . ' · ' . ($member->display_membership_number ?: ('Member #' . $member->id));
         $this->resetValidation('memberId');
     }
 

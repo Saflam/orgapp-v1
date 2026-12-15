@@ -154,7 +154,7 @@ class MemberScheduledNotificationService
                             data: [
                                 'member_id' => $member->id,
                                 'membership_id' => $membership->id,
-                                'membership_number' => $member->membership_number,
+                                'membership_number' => app(\Modules\Core\Services\MembershipNumberDisplayService::class)->format($organization, $member->membership_number),
                                 'expires_at' => $expiryDate,
                                 'reminder_days' => $days,
                             ],

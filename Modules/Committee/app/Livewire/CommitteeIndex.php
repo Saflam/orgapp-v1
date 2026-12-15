@@ -99,7 +99,7 @@ class CommitteeIndex extends Component
 
         $this->memberId = (string) $member->id;
         $this->selectedMemberLabel = trim((string) $member->user?->name)
-            . ' · ' . ($member->membership_number ?: ('Member #' . $member->id));
+            . ' · ' . ($member->display_membership_number ?: ('Member #' . $member->id));
         $this->memberSearch = $this->selectedMemberLabel;
         $this->resetValidation('memberId');
     }
@@ -446,11 +446,14 @@ class CommitteeIndex extends Component
                 ->with(['user', 'unit'])
                 ->when($searchTerm !== '' && $this->memberId === '', function ($query) use ($searchTerm): void {
                     $query->where(function ($members) use ($searchTerm): void {
-                        $members->where('membership_number', 'like', '%' . $searchTerm . '%')
-                            ->orWhereHas('user', function ($user) use ($searchTerm): void {
-                                $user->where('name', 'like', '%' . $searchTerm . '%')
-                                    ->orWhere('email', 'like', '%' . $searchTerm . '%');
-                            });
+                        app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                            ->apply($members, $searchTerm, 'membership_number');
+
+                        $pattern = '%'.mb_strtolower($searchTerm).'%';
+                        $members->orWhereHas('user', function ($user) use ($pattern): void {
+                            $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                                ->orWhereRaw('LOWER(email) LIKE ?', [$pattern]);
+                        });
                     });
                 })
                 ->when($searchTerm === '' || $this->memberId !== '', fn ($query) => $query->whereRaw('1 = 0'))

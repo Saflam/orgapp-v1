@@ -18,7 +18,7 @@
 @endpush
 
 @section('content')
-<div class="membership-app min-h-screen bg-[#f7f8f5] text-slate-900" style="--membership-primary: {{ $primaryColor ?? '#174b3d' }}; --membership-accent: {{ $accentColor ?? '#d9a441' }}" data-membership-application
+<div class="membership-app min-h-screen bg-[#f7f8f5] text-slate-900" style="--membership-primary: {{ $primaryColor ?? '#174b3d' }}; --membership-accent: {{ $accentColor ?? '#d9a441' }}; --org-primary: {{ $primaryColor ?? '#174b3d' }}; --org-accent: {{ $accentColor ?? '#fef100' }}" data-membership-application
      data-config-url="{{ route('organization.membership.apply.configuration') }}"
      data-submit-url="{{ ($spouseMode ?? false) ? route('organization.membership.apply.spouse.submit') : route('organization.membership.apply.submit') }}"
      data-draft-url="{{ route('organization.membership.apply.draft') }}"
@@ -32,19 +32,8 @@
      data-user-name="{{ $authenticatedUser->name }}"
      data-user-email="{{ $authenticatedUser->email }}"
      data-user-phone="{{ $authenticatedUser->phone ?? '' }}"
-     style="--membership-primary: {{ $primaryColor ?? '#174b3d' }}; --membership-accent: {{ $accentColor ?? '#d9a441' }}">
-    <header class="border-b border-stone-200/80 bg-white">
-        <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
-            <a href="{{ route('organization.home') }}" class="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="--tw-ring-color: var(--membership-primary)" aria-label="{{ $organization->name }} home">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold" style="background: color-mix(in srgb, var(--membership-primary) 10%, white); color: var(--membership-primary)">{{ mb_strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
-                <span class="min-w-0"><span class="block truncate text-sm font-bold text-slate-950 sm:text-base">{{ $organization->name }}</span><span class="block text-xs text-slate-500">{{ ($spouseMode ?? false) ? 'Spouse membership application' : 'Membership application' }}</span></span>
-            </a>
-            <div class="flex shrink-0 items-center gap-2 sm:gap-4">
-                <a href="{{ route('organization.home') }}" class="hidden min-h-11 items-center rounded-full px-3 text-sm font-semibold text-slate-600 hover:bg-stone-100 sm:inline-flex">Back to home</a>
-                <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="min-h-11 rounded-full px-3 text-sm font-semibold text-slate-600 hover:bg-stone-100">Log out</button></form>
-            </div>
-        </div>
-    </header>
+     >
+    @include('organization.partials.header')
 
     <main class="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10 lg:px-8 lg:pb-14">
         <div class="mx-auto max-w-4xl">

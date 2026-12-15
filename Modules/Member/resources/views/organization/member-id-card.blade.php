@@ -29,7 +29,7 @@
                     <h2 data-card-first-name="{{ explode(' ', trim($user->name))[0] }}" class="mt-3 break-words text-xl font-extrabold text-slate-900">{{ $user->name }}</h2>
                     <p class="mt-1 flex flex-wrap items-baseline justify-center gap-x-2 text-sm text-slate-600">
                         <span>Membership No.</span>
-                        <strong data-card-membership-number="{{ $member->membership_number ?: 'Pending' }}" class="text-base font-bold text-slate-900">{{ $member->membership_number ?: 'Pending' }}</strong>
+                        <strong data-card-membership-number="{{ $member->display_membership_number ?: 'Pending' }}" class="text-base font-bold text-slate-900">{{ $member->display_membership_number ?: 'Pending' }}</strong>
                     </p>
                 </div>
                 <div class="mt-4 space-y-2 rounded-lg border border-slate-200 p-3 text-sm">

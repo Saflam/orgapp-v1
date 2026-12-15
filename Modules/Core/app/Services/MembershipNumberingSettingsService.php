@@ -2,7 +2,7 @@
 
 namespace Modules\Core\Services;
 
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\Organization;
 
 /**

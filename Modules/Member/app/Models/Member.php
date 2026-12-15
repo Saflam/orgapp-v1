@@ -50,6 +50,21 @@ class Member extends Model
         return $this->belongsTo(Organization::class);
     }
 
+    /** Membership number formatted according to the owning organization's permanent mode. */
+    public function getDisplayMembershipNumberAttribute(): ?string
+    {
+        $organization = $this->relationLoaded('organization')
+            ? $this->getRelation('organization')
+            : $this->organization;
+
+        if (! $organization) {
+            return $this->membership_number;
+        }
+
+        return app(\Modules\Core\Services\MembershipNumberDisplayService::class)
+            ->format($organization, $this->membership_number);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

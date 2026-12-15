@@ -15,7 +15,7 @@ class MemberSearchService
     {
         $term = trim($term);
 
-        if (mb_strlen($term) < 2) {
+        if (mb_strlen($term) < 2 && preg_match('/^[0-9][0-9,]*$/', $term) !== 1) {
             return new Collection();
         }
 
@@ -31,36 +31,23 @@ class MemberSearchService
                     ->where('status', 'active');
             })
             ->select(['id', 'organization_id', 'user_id', 'unit_id', 'membership_number'])
-            ->with([
+            ->with(['organization:id,name,settings',
                 'user:id,name,email,phone',
                 'unit:id,name',
             ]);
 
-        if (preg_match('/^\\d{1,4}$/', $term) === 1) {
-            $sequence = str_pad($term, 4, '0', STR_PAD_LEFT);
-            $query->where(function ($members) use ($term, $sequence): void {
-                $members->where('membership_number', $term)
-                    ->orWhere('membership_number', $sequence)
-                    ->orWhere('membership_number', 'like', '%-' . $sequence);
-            });
-        } elseif (preg_match('/^[A-Za-z]+-\\d{4}$/', $term) === 1) {
-            // Do not depend on the database column collation for case handling.
-            // Local SQLite and production MySQL may have different LIKE semantics.
-            $query->whereRaw('LOWER(membership_number) = ?', [mb_strtolower($term)]);
-        } else {
-            $searchTerm = mb_strtolower($term);
+        $query->where(function ($members) use ($term): void {
+            app(MembershipNumberSearchService::class)->apply($members, $term, 'membership_number');
 
-            $query->where(function ($members) use ($searchTerm): void {
-                $pattern = '%' . $searchTerm . '%';
-
-                $members->whereRaw('LOWER(membership_number) LIKE ?', [$pattern])
-                    ->orWhereHas('user', function ($user) use ($pattern): void {
-                        $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
-                            ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
-                            ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
-                    });
+            // Name, email and phone remain searchable alongside the number,
+            // including digit-only phone fragments.
+            $pattern = '%'.mb_strtolower($term).'%';
+            $members->orWhereHas('user', function ($user) use ($pattern): void {
+                $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
             });
-        }
+        });
 
         return $query
             ->orderBy('membership_number')
@@ -76,7 +63,7 @@ class MemberSearchService
             'name' => $member->user?->name,
             'email' => $member->user?->email,
             'phone' => $member->user?->phone,
-            'membership_number' => $member->membership_number,
+            'membership_number' => $member->display_membership_number,
             'unit' => $member->unit?->name,
             'photo_url' => $member->user?->getFirstMedia('profile-photo')
                 ? route('member.search.photo', ['member' => $member->id])

@@ -376,7 +376,7 @@ class MembershipApplicationController
     {
         $organization = $this->organization();
         $query = trim((string) $request->query('q', ''));
-        if (mb_strlen($query) < 2) {
+        if (mb_strlen($query) < 2 && preg_match('/^[0-9][0-9,]*$/', $query) !== 1) {
             return response()->json(['data' => []])->header('Cache-Control', 'private, no-store');
         }
 
@@ -386,17 +386,21 @@ class MembershipApplicationController
             ->value('id');
 
         $members = \Modules\Member\Models\Member::query()
-            ->with('user')
+            ->with(['organization:id,name,settings', 'user'])
             ->where('organization_id', $organization->id)
             ->when($ownMemberId !== null, fn ($builder) => $builder->whereKeyNot((int) $ownMemberId))
             ->whereHas('memberships', fn ($builder) => $builder->where('status', 'active'))
             ->whereHas('user')
             ->where(function ($search) use ($query): void {
-                $search->whereHas('user', function ($builder) use ($query): void {
-                    $builder->where('name', 'like', "%{$query}%")
-                        ->orWhere('email', 'like', "%{$query}%")
-                        ->orWhere('phone', 'like', "%{$query}%");
-                })->orWhere('membership_number', 'like', "%{$query}%");
+                app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                    ->apply($search, $query, 'membership_number');
+
+                $pattern = '%'.mb_strtolower($query).'%';
+                $search->orWhereHas('user', function ($builder) use ($pattern): void {
+                    $builder->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
+                });
             })
             ->whereNotExists(function ($relationships): void {
                 $relationships->selectRaw('1')
@@ -416,7 +420,7 @@ class MembershipApplicationController
             'name' => $member->user?->name ?? '',
             'email' => $member->user?->email ?? '',
             'phone' => $member->user?->phone ?? '',
-            'membership_number' => $member->membership_number,
+            'membership_number' => $member->display_membership_number,
             'photo_url' => $member->user && method_exists($member->user, 'getFirstMediaUrl')
                 ? ($member->user->getFirstMediaUrl('profile-photo') ?: null)
                 : null,
@@ -547,7 +551,10 @@ class MembershipApplicationController
         $this->ensureApplicationBelongsToCurrentOrganization($membershipApplication);
 
         return response()->json([
-            'membership_number' => $workflowService->suggestMembershipNumber($membershipApplication),
+            'membership_number' => app(\Modules\Core\Services\MembershipNumberDisplayService::class)->format(
+                $this->organization(),
+                $workflowService->suggestMembershipNumber($membershipApplication),
+            ),
         ]);
     }
 

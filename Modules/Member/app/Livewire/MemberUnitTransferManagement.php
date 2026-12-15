@@ -71,11 +71,11 @@ class MemberUnitTransferManagement extends Component
         $member = Member::query()
             ->where('organization_id', $this->organization()->id)
             ->whereIn('unit_id', $this->authorizedUnitIds('member.unit-transfer.submit'))
-            ->with(['user', 'unit'])
+            ->with(['organization:id,name,settings', 'user', 'unit'])
             ->findOrFail($memberId);
 
         $this->memberId = (int) $member->id;
-        $this->memberSearch = trim(($member->user?->name ?? 'Member') . ' — ' . ($member->membership_number ?? 'No membership number'));
+        $this->memberSearch = trim(($member->user?->name ?? 'Member') . ' — ' . ($member->display_membership_number ?? 'No membership number'));
         $this->resetValidation('memberId');
     }
 
@@ -182,19 +182,25 @@ class MemberUnitTransferManagement extends Component
                 ->whereIn('members.unit_id', $submitUnitIds)
                 ->whereHas('user')
                 ->where(function ($query) use ($term): void {
-                    $query->where('members.membership_number', 'like', $term)
-                        ->orWhereHas('user', function ($user) use ($term): void {
-                            $user->where('name', 'like', $term)->orWhere('email', 'like', $term);
-                        });
+                    $search = trim($term, '%');
+                    app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                        ->apply($query, $search, 'members.membership_number');
+
+                    $pattern = '%'.mb_strtolower($search).'%';
+                    $query->orWhereHas('user', function ($user) use ($pattern): void {
+                        $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                            ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                            ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
+                    });
                 })
-                ->with(['user', 'unit'])
+                ->with(['organization:id,name,settings', 'user', 'unit'])
                 ->orderBy('members.id', 'desc')
                 ->limit(10)
                 ->get();
         }
         $selectedMember = $this->memberId
             ? Member::query()->where('organization_id', $organization->id)
-                ->whereIn('unit_id', $submitUnitIds)->with(['user', 'unit'])->find($this->memberId)
+                ->whereIn('unit_id', $submitUnitIds)->with(['organization:id,name,settings', 'user', 'unit'])->find($this->memberId)
             : null;
 
         $transfersQuery = MemberUnitTransfer::query()
@@ -207,8 +213,12 @@ class MemberUnitTransferManagement extends Component
             ->when(trim($this->search) !== '', function ($query): void {
                 $term = '%' . trim($this->search) . '%';
                 $query->where(function ($nested) use ($term): void {
+                    $search = trim($term, '%');
                     $nested->whereHas('member.user', fn ($user) => $user->where('name', 'like', $term))
-                        ->orWhereHas('member', fn ($member) => $member->where('membership_number', 'like', $term))
+                        ->orWhereHas('member', function ($member) use ($search): void {
+                            app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                                ->apply($member, $search, 'membership_number');
+                        })
                         ->orWhereHas('spouse.user', fn ($user) => $user->where('name', 'like', $term))
                         ->orWhereHas('fromUnit', fn ($unit) => $unit->where('name', 'like', $term))
                         ->orWhereHas('toUnit', fn ($unit) => $unit->where('name', 'like', $term));

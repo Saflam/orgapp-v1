@@ -54,7 +54,7 @@
                     <tr wire:key="unit-transfer-{{ $transfer->id }}" class="align-top">
                         <td class="px-3 py-3">
                             <div class="font-semibold text-gray-900">{{ $transfer->member?->user?->name ?? 'Member #' . $transfer->member_id }}</div>
-                            <div class="text-xs text-gray-500">{{ $transfer->member?->membership_number ?? '—' }}</div>
+                            <div class="text-xs text-gray-500">{{ $transfer->member?->display_membership_number ?? '—' }}</div>
                             @if ($transfer->spouse_included && $transfer->spouse)<div class="mt-1 text-xs text-indigo-600">Spouse: {{ $transfer->spouse->user?->name ?? 'Member #' . $transfer->spouse_member_id }}</div>@endif
                         </td>
                         <td class="px-3 py-3">{{ $transfer->fromUnit?->name ?? '—' }}</td>
@@ -116,7 +116,7 @@
                             <div class="mt-1 flex items-center justify-between rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2">
                                 <div class="min-w-0">
                                     <p class="truncate text-sm font-semibold text-gray-900">{{ $selectedMember->user?->name }}</p>
-                                    <p class="text-xs text-gray-600">{{ $selectedMember->membership_number ?: 'No membership number' }} · {{ $selectedMember->user?->email }} · Current unit: {{ $selectedMember->unit?->name ?? 'Not assigned' }}</p>
+                                    <p class="text-xs text-gray-600">{{ $selectedMember->display_membership_number ?: 'No membership number' }} · {{ $selectedMember->user?->email }} · Current unit: {{ $selectedMember->unit?->name ?? 'Not assigned' }}</p>
                                 </div>
                                 <button type="button" wire:click="$set('memberId', null); $set('memberSearch', '')" class="ml-3 text-sm font-medium text-indigo-700">Change</button>
                             </div>
@@ -127,7 +127,7 @@
                                     @forelse ($memberResults as $result)
                                         <button type="button" wire:key="transfer-member-result-{{ $result->id }}" wire:click="selectMember({{ $result->id }})" class="block w-full border-b border-gray-100 px-3 py-2 text-left hover:bg-indigo-50">
                                             <span class="block text-sm font-semibold text-gray-900">{{ $result->user?->name }}</span>
-                                            <span class="block text-xs text-gray-500">{{ $result->membership_number ?: 'No membership number' }} · {{ $result->user?->email }} · {{ $result->unit?->name ?? 'No unit' }}</span>
+                                            <span class="block text-xs text-gray-500">{{ $result->display_membership_number ?: 'No membership number' }} · {{ $result->user?->email }} · {{ $result->unit?->name ?? 'No unit' }}</span>
                                         </button>
                                     @empty
                                         <p class="px-3 py-3 text-sm text-gray-500">No matching members found.</p>

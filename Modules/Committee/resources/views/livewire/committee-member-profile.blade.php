@@ -1,6 +1,6 @@
 <div class="committee-page">
     <header class="committee-page-header committee-page-header-row">
-        <div><h1>Committee member profile</h1><p class="committee-page-description">{{ trim((string) $member->user?->name) ?: 'Unnamed member' }} · {{ $member->membership_number ?: ('Member #' . $member->id) }}</p><p class="committee-page-description">Unit: {{ $member->unit?->name ?? '—' }}</p></div>
+        <div><h1>Committee member profile</h1><p class="committee-page-description">{{ trim((string) $member->user?->name) ?: 'Unnamed member' }} · {{ $member->display_membership_number ?: ('Member #' . $member->id) }}</p><p class="committee-page-description">Unit: {{ $member->unit?->name ?? '—' }}</p></div>
         <div class="committee-page-actions"><a href="{{ url()->previous() }}" class="committee-button committee-button-secondary">← Back</a></div>
     </header>
     <section class="committee-table-card"><div class="committee-table-card-header"><h2>Current committee assignments</h2></div><div class="committee-table-scroll"><table class="committee-table"><thead><tr><th>Committee</th><th>Scope</th><th>Term</th><th>Designation</th><th>Start date</th><th>End date</th></tr></thead><tbody>

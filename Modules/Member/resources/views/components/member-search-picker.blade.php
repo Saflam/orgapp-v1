@@ -103,9 +103,10 @@
         }
         const term = input.value.trim();
         const minimumLength = Number(picker.dataset.minimumLength || 2);
+        const numericOnly = /^[0-9,]+$/.test(term);
         const version = (versions.get(input) || 0) + 1;
         versions.set(input, version);
-        if (term.length < minimumLength) {
+        if (term.length < minimumLength && !numericOnly) {
             results.innerHTML = '';
             results.classList.add('hidden');
             input.setAttribute('aria-expanded', 'false');

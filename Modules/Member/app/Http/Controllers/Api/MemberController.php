@@ -33,38 +33,22 @@ class MemberController extends Controller
         $query = Member::query()
             ->where('organization_id', $organization->id)
             ->with([
+                'organization:id,name,settings',
                 'user.details',
                 'unit',
             ]);
 
         if ($search !== '') {
             $query->where(function ($members) use ($search): void {
-                // A numeric-only search means the four-digit sequence, regardless
-                // of the membership-number prefix (e.g. SDA-0123 and SDB-0123).
-                if (preg_match('/^\d{1,4}$/', $search) === 1) {
-                    $sequence = str_pad($search, 4, '0', STR_PAD_LEFT);
+                app(\Modules\Member\Services\MembershipNumberSearchService::class)
+                    ->apply($members, $search, 'membership_number');
 
-                    $members->where('membership_number', $search)
-                        ->orWhere('membership_number', $sequence)
-                        ->orWhere('membership_number', 'like', '%-' . $sequence);
-
-                    return;
-                }
-
-                // A complete prefixed number is matched exactly. Other search
-                // terms can match a member's name, email, phone, or number.
-                if (preg_match('/^[A-Za-z]+-\d{4}$/', $search) === 1) {
-                    $members->where('membership_number', $search);
-
-                    return;
-                }
-
-                $members->where('membership_number', 'like', '%' . $search . '%')
-                    ->orWhereHas('user', function ($user) use ($search): void {
-                        $user->where('name', 'like', '%' . $search . '%')
-                            ->orWhere('email', 'like', '%' . $search . '%')
-                            ->orWhere('phone', 'like', '%' . $search . '%');
-                    });
+                $pattern = '%'.mb_strtolower($search).'%';
+                $members->orWhereHas('user', function ($user) use ($pattern): void {
+                    $user->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(email) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(phone) LIKE ?', [$pattern]);
+                });
             });
         }
 
@@ -83,7 +67,7 @@ class MemberController extends Controller
         MemberSearchService $searchService,
     ): JsonResponse {
         $validated = $request->validate([
-            'search' => ['required', 'string', 'min:2', 'max:100'],
+            'search' => ['required', 'string', 'min:1', 'max:100'],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:20'],
         ]);
 

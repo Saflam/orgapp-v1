@@ -22,7 +22,7 @@ class MemberProfileResource extends JsonResource
 
             'organization_id' => $this->organization_id,
             'unit_id' => $this->unit_id,
-            'membership_number' => $this->membership_number,
+            'membership_number' => $this->display_membership_number,
 
             'date_of_birth' => $this->user?->details?->date_of_birth?->toDateString(),
 

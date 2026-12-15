@@ -13,6 +13,7 @@ use Modules\Core\Services\OrganizationIdentificationService;
 use Modules\Core\Models\Organization;
 use Modules\Member\Models\MembershipType;
 use Modules\Member\Models\MembershipApplication;
+use Modules\Member\Models\Member;
 use Modules\Member\Models\MembershipApplicationStatusHistory;
 use Modules\Member\Enums\MembershipApplicationStatus;
 use Modules\Member\Livewire\MembershipApplicationManagement;
@@ -130,6 +131,45 @@ class MembershipApplicationUiTest extends TestCase
             ->assertJsonStructure(['units', 'steps', 'personal', 'address', 'extensions', 'identifications', 'documents']);
     }
 
+
+    public function test_existing_member_is_redirected_to_member_profile_instead_of_application_form(): void
+    {
+        $organization = Organization::factory()->create([
+            'slug' => 'apply-existing-member-' . uniqid(),
+        ]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $user = auth()->user();
+
+        Member::factory()
+            ->forOrganization($organization)
+            ->forUser($user)
+            ->create();
+
+        $this->get($this->organizationUrl($organization, '/membership/apply'))
+            ->assertRedirect(route('organization.member.profile'));
+    }
+
+    public function test_membership_in_another_organization_does_not_block_application_here(): void
+    {
+        $organization = Organization::factory()->create([
+            'slug' => 'apply-other-organization-' . uniqid(),
+        ]);
+        $otherOrganization = Organization::factory()->create([
+            'slug' => 'apply-existing-member-other-' . uniqid(),
+        ]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $user = auth()->user();
+
+        Member::factory()
+            ->forOrganization($otherOrganization)
+            ->forUser($user)
+            ->create();
+
+        $this->get($this->organizationUrl($organization, '/membership/apply'))
+            ->assertOk()
+            ->assertSee('Become a member')
+            ->assertSee('data-membership-application', false);
+    }
 
     public function test_submitted_applicant_is_shown_application_status_instead_of_a_new_form(): void
     {

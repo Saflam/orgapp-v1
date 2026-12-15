@@ -25,6 +25,7 @@ class OrganizationManage extends Component
     public string $theme = 'system';
     public string $superAdminName = '';
     public string $superAdminEmail = '';
+    public string $membershipNumberShowPrefix = '1';
     public $logo = null;
     public $favicon = null;
 
@@ -36,6 +37,7 @@ class OrganizationManage extends Component
         $this->timezone = $organization->timezone ?: 'Asia/Kolkata';
         $this->currency = $organization->currency ?: 'INR';
         $this->theme = (string) app(\Modules\Core\Services\OrganizationSettingsService::class)->get($organization, 'ui.theme', 'system');
+        $this->membershipNumberShowPrefix = app(\Modules\Core\Services\MembershipNumberDisplayService::class)->showPrefix($organization) ? '1' : '0';
         $this->loadSuperAdminFields();
     }
 
@@ -57,6 +59,32 @@ class OrganizationManage extends Component
         ]);
         $this->organization->refresh();
         session()->flash('success', 'Organization details saved successfully.');
+    }
+
+    public function saveMembershipNumberMode(\Modules\Core\Services\MembershipNumberDisplayService $service): void
+    {
+        abort_unless(auth()->user()?->is_system_admin, 403);
+
+        $validated = $this->validate([
+            'membershipNumberShowPrefix' => ['required', 'boolean'],
+        ]);
+
+        try {
+            $this->organization = $service->configure(
+                $this->organization,
+                (bool) $validated['membershipNumberShowPrefix'],
+            );
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            foreach ($exception->errors() as $field => $messages) {
+                foreach ($messages as $message) {
+                    $this->addError('membershipNumberShowPrefix', $message);
+                }
+            }
+
+            return;
+        }
+
+        session()->flash('success', 'Membership-number mode selected and permanently locked.');
     }
 
     public function saveTheme(\Modules\Core\Services\OrganizationSettingsService $settings): void
@@ -187,8 +215,10 @@ class OrganizationManage extends Component
         $logoUrl = $logoPath ? Storage::disk('public')->url($logoPath) : null;
         $faviconUrl = $faviconPath ? Storage::disk('public')->url($faviconPath) : null;
         $hasSuperAdmin = $this->currentSuperAdmin() !== null;
+        $membershipNumberDisplay = app(\Modules\Core\Services\MembershipNumberDisplayService::class);
+        $membershipNumberModeLocked = $membershipNumberDisplay->isLocked($this->organization);
 
-        return view('core::livewire.organizations.manage', compact('modules', 'channels', 'logoUrl', 'faviconUrl', 'hasSuperAdmin'))
+        return view('core::livewire.organizations.manage', compact('modules', 'channels', 'logoUrl', 'faviconUrl', 'hasSuperAdmin', 'membershipNumberModeLocked'))
             ->layout('core::layouts.organization-admin', [
                 'pageTitle' => $this->organization->name,
                 'layoutOrganization' => $this->organization,

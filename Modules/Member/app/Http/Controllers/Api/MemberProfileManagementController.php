@@ -29,7 +29,7 @@ class MemberProfileManagementController extends Controller
 
         return response()->json([
             'data' => [
-                'membership_number' => $member->membership_number,
+                'membership_number' => $member->display_membership_number,
                 'current' => $membership ? [
                     'id' => $membership->id,
                     'membership_type' => $membership->membershipType?->name,

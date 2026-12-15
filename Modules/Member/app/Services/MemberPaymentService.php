@@ -135,13 +135,82 @@ class MemberPaymentService
             ->where('payable_amount','>',0)->orderBy('due_at')->orderBy('id')->get();
     }
 
+    /**
+     * Return already-generated recurring obligations for the organization.
+     * Generation is handled by the scheduled command, never by a list/read request.
+     */
     public function pendingRecurringObligations(int $organizationId): Collection
     {
-        $memberships=Membership::query()->with('member')->whereHas('member',fn($q)=>$q->where('organization_id',$organizationId))->where('status',MembershipStatus::ACTIVE)->get();
-        foreach($memberships as $membership) $this->syncOutstandingObligations($membership);
-        return MemberPaymentObligation::query()->with(['member.user.details','membership.membershipType','paymentItem','paymentItemRate','allocations'])
-            ->where('organization_id',$organizationId)->whereHas('paymentItem',fn($q)=>$q->where('is_recurring',true))
-            ->whereIn('status',[MemberPaymentObligationStatus::PENDING,MemberPaymentObligationStatus::PARTIALLY_PAID])->orderBy('due_at')->orderBy('id')->get();
+        return $this->pendingOrganizationObligationsQuery($organizationId)
+            ->whereHas('paymentItem', fn ($query) => $query->where('is_recurring', true))
+            ->orderBy('due_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Return every outstanding member obligation (recurring, one-time, or manual).
+     * This method is intentionally read-only; scheduled generation is performed by
+     * member:generate-payment-obligations.
+     *
+     * @param array<int>|null $unitIds Null means organization-wide access; an array
+     *                                 restricts results to the supplied unit IDs.
+     */
+    public function pendingOrganizationObligations(
+        int $organizationId,
+        ?array $unitIds = null,
+        ?string $search = null,
+    ): Collection {
+        $query = $this->pendingOrganizationObligationsQuery($organizationId);
+
+        if ($unitIds !== null) {
+            $query->whereHas('member', fn ($memberQuery) => $memberQuery->whereIn('unit_id', $unitIds));
+        }
+
+        $search = trim((string) $search);
+        if ($search !== '') {
+            $query->where(function ($obligationQuery) use ($search): void {
+                $obligationQuery
+                    ->where('item_title', 'like', '%'.$search.'%')
+                    ->orWhereHas('member', function ($memberQuery) use ($search): void {
+                        $memberQuery->where(function ($identityQuery) use ($search): void {
+                            $identityQuery->whereHas('user', fn ($userQuery) => $userQuery
+                                ->where('name', 'like', '%'.$search.'%')
+                                ->orWhere('phone', 'like', '%'.$search.'%')
+                                ->orWhere('email', 'like', '%'.$search.'%'))
+                                ->orWhere(function ($numberQuery) use ($search): void {
+                                    app(MembershipNumberSearchService::class)->apply(
+                                        $numberQuery,
+                                        $search,
+                                        'membership_number',
+                                    );
+                                });
+                        });
+                    });
+            });
+        }
+
+        return $query->orderBy('due_at')->orderBy('id')->get();
+    }
+
+    private function pendingOrganizationObligationsQuery(int $organizationId)
+    {
+        return MemberPaymentObligation::query()
+            ->with([
+                'member.user.details',
+                'member.unit',
+                'membership.membershipType',
+                'paymentItem',
+                'paymentItemRate',
+                'allocations',
+            ])
+            ->where('organization_id', $organizationId)
+            ->whereNotNull('member_id')
+            ->whereIn('status', [
+                MemberPaymentObligationStatus::PENDING,
+                MemberPaymentObligationStatus::PARTIALLY_PAID,
+            ])
+            ->whereColumn('payable_amount', '>', 'paid_amount');
     }
 
     public function pendingApplicationObligations(MembershipApplication $application): Collection
@@ -388,17 +457,17 @@ class MemberPaymentService
     }
 
 
-    /** Create a member obligation from an active organization payment item and its effective rate. */
+    /** Create a manual obligation for an active or dormant member membership. */
     public function createMemberObligation(Member $member, int $paymentItemId, string $dueDate): MemberPaymentObligation
     {
         return DB::transaction(function () use ($member, $paymentItemId, $dueDate) {
             $membership = $member->memberships()
-                ->where('status', MembershipStatus::ACTIVE)
+                ->whereIn('status', [MembershipStatus::ACTIVE, MembershipStatus::DORMANT])
                 ->latest('id')
                 ->lockForUpdate()
                 ->first();
             if (! $membership) {
-                throw ValidationException::withMessages(['payment_item_id' => 'An active membership is required before adding a payment obligation.']);
+                throw ValidationException::withMessages(['payment_item_id' => 'An active or dormant membership is required before adding a payment obligation.']);
             }
 
             $item = MemberPaymentItem::query()
@@ -830,9 +899,21 @@ class MemberPaymentService
             ->get();
     }
 
-    private function itemsForMembershipType(int $organizationId,int $membershipTypeId,bool $mandatoryOnly): Collection
+    private function itemsForMembershipType(int $organizationId, int $membershipTypeId, bool $mandatoryOrRecurringOnly): Collection
     {
-        $q=MemberPaymentItem::query()->where('organization_id',$organizationId)->where('is_active',true)->where(function($q)use($membershipTypeId){$q->whereNull('membership_type_id')->orWhere('membership_type_id',$membershipTypeId);}); if($mandatoryOnly)$q->where('is_mandatory',true); return $q->with(['rates.allocations'])->orderBy('id')->get();
+        $query = MemberPaymentItem::query()
+            ->where('organization_id', $organizationId)
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('membership_type_id')->orWhere('membership_type_id', $membershipTypeId));
+
+        // Mandatory one-time dues are generated automatically. Every active
+        // recurring category is also generated when its recurrence date arrives,
+        // even when the category is not mandatory for the initial application.
+        if ($mandatoryOrRecurringOnly) {
+            $query->where(fn ($query) => $query->where('is_mandatory', true)->orWhere('is_recurring', true));
+        }
+
+        return $query->with(['rates.allocations'])->orderBy('id')->get();
     }
 
     private function applicationDueDate(MemberPaymentItem $item,Carbon $today): Carbon

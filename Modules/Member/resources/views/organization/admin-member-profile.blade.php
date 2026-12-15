@@ -53,7 +53,7 @@
             @endif
             <div class="min-w-0 flex-1">
                 <h2 class="text-xl font-bold text-slate-900">{{ $memberRecord->user?->name ?? 'Unnamed member' }}</h2>
-                <p class="mt-1 text-sm text-slate-500">MID: {{ $memberRecord->membership_number ?: 'Not assigned' }}</p>
+                <p class="mt-1 text-sm text-slate-500">MID: {{ $memberRecord->display_membership_number ?: 'Not assigned' }}</p>
                 <div class="mt-3 flex flex-wrap gap-2 text-sm">
                     <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{{ $memberRecord->unit?->name ?? 'No unit assigned' }}</span>
                     <span class="rounded-full {{ $activeMembership ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800' }} px-3 py-1 font-medium">{{ $activeMembership ? 'Active member' : 'No active membership' }}</span>
@@ -70,7 +70,7 @@
     <section id="overview" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-bold text-slate-900">Overview</h3>
         <div class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            @foreach(['Membership ID'=>$memberRecord->membership_number ?: 'Not assigned','Unit'=>$memberRecord->unit?->name ?: 'Not assigned','Date joined'=>$memberRecord->joined_at?->format('d M Y') ?: 'Not recorded','Account name'=>$memberRecord->user?->name ?: 'Not recorded','Email'=>$memberRecord->user?->email ?: 'Not provided','Phone'=>$memberRecord->user?->phone ?: 'Not provided'] as $label=>$value)
+            @foreach(['Membership ID'=>$memberRecord->display_membership_number ?: 'Not assigned','Unit'=>$memberRecord->unit?->name ?: 'Not assigned','Date joined'=>$memberRecord->joined_at?->format('d M Y') ?: 'Not recorded','Account name'=>$memberRecord->user?->name ?: 'Not recorded','Email'=>$memberRecord->user?->email ?: 'Not provided','Phone'=>$memberRecord->user?->phone ?: 'Not provided'] as $label=>$value)
                 <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $label }}</dt><dd class="mt-1 break-words text-sm text-slate-800">{{ $value }}</dd></div>
             @endforeach
         </div>
@@ -184,7 +184,7 @@
         <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
                 <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Membership number</dt>
-                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $memberRecord->membership_number ?: 'Not assigned' }}</dd>
+                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $memberRecord->display_membership_number ?: 'Not assigned' }}</dd>
             </div>
             <div>
                 <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Membership type</dt>
@@ -314,7 +314,7 @@
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Spouse</p>
                     <p class="mt-1 font-semibold text-slate-900">{{ $activeSpouse->user?->name ?? trim(($activeSpouse->first_name ?? '').' '.($activeSpouse->last_name ?? '')) }}</p>
-                    <p class="text-sm text-slate-600">{{ $activeSpouse->membership_number ?: 'Member' }}</p>
+                    <p class="text-sm text-slate-600">{{ $activeSpouse->display_membership_number ?: 'Member' }}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Relationship active</span>
@@ -349,7 +349,7 @@
                             <select id="existing-spouse-member" name="related_member_id" required class="w-full rounded-lg border-slate-300 text-sm">
                                 <option value="">Select an eligible member</option>
                                 @foreach($eligibleSpouseMembers as $candidate)
-                                    <option value="{{ $candidate->id }}">{{ $candidate->user?->name }}{{ $candidate->membership_number ? ' — '.$candidate->membership_number : '' }}</option>
+                                    <option value="{{ $candidate->id }}">{{ $candidate->user?->name }}{{ $candidate->display_membership_number ? ' — '.$candidate->display_membership_number : '' }}</option>
                                 @endforeach
                             </select>
                             <p class="text-xs text-slate-500">The selected member must accept the request before the relationship becomes active.</p>

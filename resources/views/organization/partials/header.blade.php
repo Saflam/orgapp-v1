@@ -1,69 +1,101 @@
-<header class="border-b border-slate-200/80 bg-white">
-    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-10">
-        <a href="{{ route('organization.home') }}" class="flex min-w-0 items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="--tw-ring-color: var(--org-primary, {{ $primaryColor ?? '#174b3d' }})" aria-label="{{ $organization->name }} home">
-            @if (!empty($logoPath))
-                <img src="{{ $logoPath }}" alt="" class="size-11 shrink-0 rounded-xl object-contain">
+@php
+    // Use the organization's uploaded favicon as the compact brand mark in
+    // the shared header. Fall back to its full logo for older organizations
+    // that do not have a favicon configured.
+    $headerSettings = app(\Modules\Core\Services\OrganizationSettingsService::class);
+    $headerIconPath = $headerSettings->get($organization, 'branding.favicon');
+    $headerLogoPath = is_string($headerIconPath) && $headerIconPath !== ''
+        ? $headerIconPath
+        : $headerSettings->get($organization, 'branding.logo');
+    $headerLogoUrl = is_string($headerLogoPath) && $headerLogoPath !== ''
+        ? \Illuminate\Support\Facades\Storage::disk('public')->url($headerLogoPath)
+        : ($logoPath ?? null);
+    $authenticatedUser = $authenticatedUser ?? auth()->user();
+    $isMember = $authenticatedUser instanceof \App\Models\User && $authenticatedUser->isMember($organization);
+
+    if (! isset($hasPendingMembershipApplication)) {
+        $latestApplication = $authenticatedUser instanceof \App\Models\User
+            ? \Modules\Member\Models\MembershipApplication::query()
+                ->where('organization_id', $organization->id)
+                ->where('user_id', $authenticatedUser->id)
+                ->latest('id')
+                ->first()
+            : null;
+        $hasPendingMembershipApplication = $latestApplication !== null
+            && ! ($latestApplication->status === \Modules\Member\Enums\MembershipApplicationStatus::REJECTED
+                && $latestApplication->latestRejectionAllowsReapply());
+        $hasDraftMembershipApplication = $latestApplication?->status === \Modules\Member\Enums\MembershipApplicationStatus::DRAFT;
+    }
+@endphp
+
+<header class="org-site-header">
+    <div class="org-site-header-inner">
+        <a href="{{ route('organization.home') }}" class="org-site-brand" aria-label="{{ $organization->name }} home">
+            @if ($headerLogoUrl)
+                <img src="{{ $headerLogoUrl }}" alt="{{ $organization->name }} logo" class="org-site-brand-logo">
             @else
-                <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white" style="background: var(--org-primary, {{ $primaryColor ?? '#174b3d' }})">{{ mb_strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
+                <span class="org-site-brand-fallback" aria-hidden="true">{{ mb_strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
             @endif
-            <span class="truncate text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">{{ $organization->name }}</span>
+            <span>{{ $organization->name }}</span>
         </a>
 
-        @php
-            // Resolve the authenticated user when the parent view has not supplied it.
-            $authenticatedUser = $authenticatedUser ?? auth()->user();
-
-            $isMember = $authenticatedUser instanceof \App\Models\User
-                && isset($organization)
-                && $authenticatedUser->isMember($organization);
-
-            // Keep the header consistent across pages: applicants with an existing
-            // non-reapplicable application must not be offered a second application.
-            if (! isset($hasPendingMembershipApplication)) {
-                $latestApplication = $authenticatedUser instanceof \App\Models\User && isset($organization)
-                    ? \Modules\Member\Models\MembershipApplication::query()
-                        ->where('organization_id', $organization->id)
-                        ->where('user_id', $authenticatedUser->id)
-                        ->latest('id')
-                        ->first()
-                    : null;
-
-                $hasPendingMembershipApplication = $latestApplication !== null
-                    && ! (
-                        $latestApplication->status === \Modules\Member\Enums\MembershipApplicationStatus::REJECTED
-                        && $latestApplication->latestRejectionAllowsReapply()
-                    );
-                $hasDraftMembershipApplication = $latestApplication?->status === \Modules\Member\Enums\MembershipApplicationStatus::DRAFT;
-            }
-        @endphp
-        
-        <nav aria-label="Organization navigation" class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <a href="{{ route('organization.home') }}#about" class="hidden min-h-10 items-center justify-center rounded-full px-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 sm:inline-flex">About Us</a>
-            <a href="{{ route('organization.home') }}#events" class="hidden min-h-10 items-center justify-center rounded-full px-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 sm:inline-flex">Events</a>
-            <a href="{{ route('organization.home') }}#contact" class="hidden min-h-10 items-center justify-center rounded-full px-3 text-sm font-semibold text-slate-700 transition hover:bg-stone-100 sm:inline-flex">Contact Us</a>
-
-            @if (!empty($authenticatedUser))
-                @if (!empty($canManageOrganization))
-                    <a href="{{ route('organization.dashboard') }}" class="inline-flex min-h-10 items-center justify-center rounded-full border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-stone-100">Manage Organization</a>
+        <details class="org-site-mobile-menu">
+            <summary aria-label="Open navigation"><span></span><span></span><span></span></summary>
+            <nav aria-label="Mobile navigation">
+                <a href="{{ route('organization.home') }}">Home</a>
+                <a href="{{ route('organization.home') }}#about">About</a>
+                <a href="{{ route('organization.home') }}#events">Events</a>
+                <a href="{{ route('organization.home') }}#contact">Contact</a>
+                @if ($authenticatedUser)
+                    <a href="{{ $isMember ? route('organization.member.profile') : route('organization.membership.apply') }}">{{ $isMember ? 'Member Profile' : 'Membership Application' }}</a>
+                    <a href="{{ route('organization.profile') }}">View Profile</a>
+                @else
+                    <a href="{{ route('login') }}">Sign in</a>
                 @endif
-                <a href="{{ $isMember ? route('organization.member.profile') : route('organization.membership.apply') }}" class="inline-flex min-h-10 items-center justify-center rounded-full px-4 text-sm font-semibold text-white shadow-sm transition hover:opacity-90" style="background: var(--org-primary, {{ $primaryColor ?? '#174b3d' }})">{{ $isMember ? 'Member Profile' : (($hasDraftMembershipApplication ?? false) ? 'Continue Application' : ($hasPendingMembershipApplication ? 'Application in Progress' : 'Apply Membership')) }}</a>
-                <details class="relative">
-                    <summary class="flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-sm font-bold text-white shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="background: var(--org-primary, {{ $primaryColor ?? '#174b3d' }})" aria-label="Open account menu" title="Account menu">
-                        {{ mb_strtoupper(mb_substr($authenticatedUser->name ?? 'U', 0, 1)) }}
-                    </summary>
-                    <div class="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl" role="menu">
-                        <div class="border-b border-slate-100 px-3 py-2">
-                            <p class="truncate text-sm font-semibold text-slate-900">{{ $authenticatedUser->name }}</p>
-                            <p class="truncate text-xs text-slate-500">{{ $authenticatedUser->email }}</p>
-                        </div>
-                        <a href="{{ route('organization.profile') }}" class="mt-2 block rounded-xl px-3 py-2 text-sm font-medium text-slate-700 hover:bg-stone-100" role="menuitem">View Profile</a>
-                        <form method="POST" action="{{ route('logout') }}" class="mt-1">@csrf<button type="submit" class="w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-stone-100" role="menuitem">Logout</button></form>
+            </nav>
+        </details>
+
+        <nav class="org-site-desktop-nav" aria-label="Organization navigation">
+            <a href="{{ route('organization.home') }}#about">About Us</a>
+            <a href="{{ route('organization.home') }}#events">Events</a>
+            <a href="{{ route('organization.home') }}#contact">Contact Us</a>
+        </nav>
+
+        <div class="org-site-header-actions">
+            @if ($authenticatedUser)
+                @if (!empty($canManageOrganization))
+                    <a href="{{ route('organization.dashboard') }}" class="org-site-button org-site-button-outline">Manage Organization</a>
+                @endif
+                <a href="{{ $isMember ? route('organization.member.profile') : route('organization.membership.apply') }}" class="org-site-button org-site-button-primary">
+                    {{ $isMember ? 'Member Profile' : (($hasDraftMembershipApplication ?? false) ? 'Continue Application' : ($hasPendingMembershipApplication ? 'Application in Progress' : 'Apply Membership')) }}
+                </a>
+                <details class="org-site-account-menu">
+                    <summary aria-label="Open account menu" title="Account menu">{{ mb_strtoupper(mb_substr($authenticatedUser->name ?? 'U', 0, 1)) }}</summary>
+                    <div role="menu">
+                        <p class="org-site-account-name">{{ $authenticatedUser->name }}</p>
+                        <p class="org-site-account-email">{{ $authenticatedUser->email }}</p>
+                        <a href="{{ route('organization.profile') }}" role="menuitem">View Profile</a>
+                        <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" role="menuitem">Logout</button></form>
                     </div>
                 </details>
             @else
-                <a href="{{ route('login') }}" class="inline-flex min-h-10 items-center justify-center rounded-full border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-stone-100">Sign in</a>
-                <a href="{{ route('organization.membership.apply') }}" class="inline-flex min-h-10 items-center justify-center rounded-full px-4 text-sm font-semibold text-white shadow-sm transition hover:opacity-90" style="background: var(--org-primary, {{ $primaryColor ?? '#174b3d' }})">Apply Membership</a>
+                <a href="{{ route('login') }}" class="org-site-button org-site-button-outline">Sign in</a>
+                <a href="{{ route('organization.membership.apply') }}" class="org-site-button org-site-button-primary">Apply Membership</a>
             @endif
-        </nav>
+        </div>
     </div>
 </header>
+
+<style>
+    .org-site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.97);border-bottom:3px solid var(--org-accent,#ffdf00);backdrop-filter:blur(14px)}
+    .org-site-header-inner{max-width:1440px;min-height:78px;margin:auto;padding:9px 24px;display:flex;align-items:center;justify-content:space-between;gap:18px}
+    .org-site-brand{display:flex;align-items:center;gap:12px;min-width:0;color:#14548a;text-decoration:none;font-size:clamp(19px,2vw,27px);font-weight:800;letter-spacing:-.04em}
+    .org-site-brand-logo,.org-site-brand-fallback{width:58px;height:58px;object-fit:contain;flex:none}.org-site-brand-fallback{display:grid;place-items:center;border-radius:50%;background:var(--org-primary,#1678b9);color:white}
+    .org-site-desktop-nav{display:flex;align-items:center;justify-content:center;gap:5px}.org-site-desktop-nav a{padding:10px 13px;border-radius:10px;color:#26354c;font-size:13px;font-weight:650;text-decoration:none;white-space:nowrap}.org-site-desktop-nav a:hover{background:#fff7b8}
+    .org-site-header-actions{display:flex;align-items:center;gap:9px;flex:none}.org-site-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;padding:0 16px;border:1px solid transparent;border-radius:9px;font-size:13px;font-weight:750;text-decoration:none;white-space:nowrap}.org-site-button-primary{background:var(--org-accent,#ffdf00);color:#152238}.org-site-button-outline{border-color:var(--org-primary,#1678b9);background:white;color:#14548a}
+    .org-site-account-menu{position:relative}.org-site-account-menu summary{display:flex;width:42px;height:42px;align-items:center;justify-content:center;border-radius:50%;background:var(--org-primary,#1678b9);color:#fff;font-size:14px;font-weight:800;cursor:pointer;list-style:none}.org-site-account-menu summary::-webkit-details-marker{display:none}.org-site-account-menu>div{position:absolute;right:0;top:calc(100% + 9px);z-index:60;width:250px;padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;box-shadow:0 15px 40px #17243b1c}.org-site-account-name{font-size:13px;font-weight:700;color:#0f172a}.org-site-account-email{padding-bottom:9px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#64748b}.org-site-account-menu a,.org-site-account-menu button{display:block;width:100%;padding:9px 7px;text-align:left;font-size:13px;color:#334155;text-decoration:none}.org-site-account-menu a:hover,.org-site-account-menu button:hover{background:#f8fafc}
+    .org-site-mobile-menu{display:none;position:relative}.org-site-mobile-menu summary{width:42px;height:42px;display:grid;align-content:center;justify-items:center;gap:5px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;list-style:none}.org-site-mobile-menu summary::-webkit-details-marker{display:none}.org-site-mobile-menu summary span{width:19px;height:2px;background:var(--org-primary,#1678b9)}.org-site-mobile-menu nav{position:absolute;right:-8px;top:calc(100% + 12px);z-index:60;width:min(280px,calc(100vw - 24px));display:grid;padding:9px;border:1px solid #e2e8f0;border-radius:14px;background:white;box-shadow:0 15px 40px #17243b1c}.org-site-mobile-menu nav a{padding:12px;border-radius:8px;color:#26354c;font-size:14px;font-weight:650;text-decoration:none}.org-site-mobile-menu nav a:hover{background:#fff7b8}
+    @media(max-width:900px){.org-site-header-inner{gap:10px;padding-inline:16px}.org-site-desktop-nav{gap:0}.org-site-desktop-nav a{padding-inline:8px}.org-site-button{padding-inline:11px}}
+    @media(max-width:700px){.org-site-header-inner{min-height:68px;padding:8px 14px;gap:10px}.org-site-brand{gap:8px;font-size:20px}.org-site-brand-logo,.org-site-brand-fallback{width:46px;height:46px}.org-site-desktop-nav{display:none}.org-site-mobile-menu{display:block;order:3}.org-site-header-actions{margin-left:auto}.org-site-button-outline{display:none}.org-site-button{min-height:39px;padding-inline:10px;font-size:11px}.org-site-account-menu summary{width:39px;height:39px}}
+    @media(max-width:390px){.org-site-header-inner{padding-inline:9px}.org-site-brand{font-size:17px}.org-site-brand-logo,.org-site-brand-fallback{width:40px;height:40px}.org-site-button-primary{max-width:126px;overflow:hidden;text-overflow:ellipsis}.org-site-account-menu summary{width:36px;height:36px}}
+</style>

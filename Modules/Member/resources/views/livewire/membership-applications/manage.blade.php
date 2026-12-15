@@ -100,7 +100,7 @@
                                     <option value="">Choose member</option>
                                     @foreach ($organizationMembers as $candidate)
                                         @if ($candidate->id !== $selectedApplication->member_id)
-                                            <option value="{{ $candidate->id }}">{{ $candidate->user->name }}{{ $candidate->membership_number ? ' · '.$candidate->membership_number : '' }}</option>
+                                            <option value="{{ $candidate->id }}">{{ $candidate->user->name }}{{ $candidate->display_membership_number ? ' · '.$candidate->display_membership_number : '' }}</option>
                                         @endif
                                     @endforeach
                                 </select>
