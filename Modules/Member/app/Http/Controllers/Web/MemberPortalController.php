@@ -16,6 +16,8 @@ use Endroid\QrCode\Writer\PngWriter;
 use Modules\Member\Http\Requests\UpdateMemberProfileRequest;
 use Modules\Member\Models\Member;
 use Modules\Member\Models\MemberPayment;
+use Modules\Member\Models\MemberUnitTransfer;
+use Modules\Member\Enums\MemberUnitTransferStatus;
 use Modules\Member\Models\UserIdentification;
 use Modules\Core\Models\OrganizationIdentification;
 use Modules\Member\Models\MemberDependantIdentification;
@@ -75,6 +77,21 @@ class MemberPortalController extends Controller
             ->get();
         $currentMembership = $membershipRecords->first();
         $availableTransferUnits = \Modules\Core\Models\Unit::query()->where('organization_id', $organization->id)->where('is_active', true)->orderBy('name')->get();
+        $activeUnitTransfer = MemberUnitTransfer::query()
+            ->where('organization_id', $organization->id)
+            ->where(function ($query) use ($member): void {
+                $query->where('member_id', $member->id)
+                    ->orWhere('spouse_member_id', $member->id);
+            })
+            ->whereIn('status', [
+                MemberUnitTransferStatus::DRAFT->value,
+                MemberUnitTransferStatus::SUBMITTED->value,
+                MemberUnitTransferStatus::APPROVED->value,
+            ])
+            ->with(['member.user', 'fromUnit', 'toUnit'])
+            ->latest('submitted_at')
+            ->latest('id')
+            ->first();
         $moduleProfileSections = app(\Modules\Member\Services\MemberProfileSectionExtensionRegistry::class)
             ->sections($organization, $member);
         $dependants = $member->dependants()->wherePivotNull('ended_at')->with('identifications.identificationType')->get();
@@ -177,7 +194,7 @@ class MemberPortalController extends Controller
             if ($country) $whatsappCountryIso2 = $country['iso2'];
         }
 
-        return response()->view('member::organization.member-profile', compact('organization', 'member', 'user', 'identifications', 'identificationConfigurations', 'membershipRecords', 'currentMembership', 'moduleProfileSections', 'dependants', 'dependantIdentificationTypes', 'spouses', 'spouseRequests', 'outgoingSpouseRequests', 'hasAvailableSpouseMembers', 'spouseSourceApplication', 'obligations', 'memberPayments', 'primaryColor', 'currentUnit', 'phoneCountries', 'primaryPhoneCountryIso2', 'primaryPhoneNationalNumber', 'whatsappCountryIso2', 'availableTransferUnits'))
+        return response()->view('member::organization.member-profile', compact('organization', 'member', 'user', 'identifications', 'identificationConfigurations', 'membershipRecords', 'currentMembership', 'moduleProfileSections', 'dependants', 'dependantIdentificationTypes', 'spouses', 'spouseRequests', 'outgoingSpouseRequests', 'hasAvailableSpouseMembers', 'spouseSourceApplication', 'obligations', 'memberPayments', 'primaryColor', 'currentUnit', 'phoneCountries', 'primaryPhoneCountryIso2', 'primaryPhoneNationalNumber', 'whatsappCountryIso2', 'availableTransferUnits', 'activeUnitTransfer'))
             ->header('Cache-Control', 'private, no-store');
     }
 

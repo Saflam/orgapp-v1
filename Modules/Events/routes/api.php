@@ -22,7 +22,7 @@ Route::middleware(['auth:sanctum', 'organization', 'organization.access', 'modul
     ->name('events.')
     ->group(function (): void {
         Route::middleware(EnsureEventListViewPermission::class)->get('/', [EventController::class, 'index'])->name('index');
-        Route::middleware(['permission:events.attendance.scan', 'throttle:events-attendance'])->post('/attendance/scan', [EventAttendanceController::class, 'scan'])->name('attendance.scan');
+        Route::middleware(['throttle:events-attendance'])->post('/attendance/scan', [EventAttendanceController::class, 'scan'])->name('attendance.scan');
         Route::middleware('permission:events.attendance.audit.view')->get('/{event}/attendance/corrections', [EventAttendanceCorrectionController::class, 'index'])->whereNumber('event')->name('attendance.corrections.index');
         Route::middleware('permission:events.attendance.correct')->post('/{event}/passes/{pass}/attendance-corrections', [EventAttendanceCorrectionController::class, 'store'])->whereNumber('event')->whereNumber('pass')->name('attendance.corrections.store');
         Route::middleware('permission:events.attendance.audit.view')->get('/{event}/attendance/scans', [EventAttendanceAuditController::class, 'index'])->whereNumber('event')->name('attendance.scans.index');
@@ -55,6 +55,7 @@ Route::middleware(['auth:sanctum', 'organization', 'organization.access', 'modul
         Route::middleware('permission:events.view')->get('/{event}', [EventController::class, 'show'])->whereNumber('event')->name('show');
         Route::middleware('permission:events.manage')->put('/{event}', [EventController::class, 'update'])->whereNumber('event')->name('update');
         Route::middleware('permission:events.publish')->post('/{event}/publish', [EventController::class, 'publish'])->whereNumber('event')->name('publish');
+        Route::middleware('permission:events.publish')->post('/{event}/complete', [EventController::class, 'complete'])->whereNumber('event')->name('complete');
         Route::middleware('permission:events.publish')->post('/{event}/cancel', [EventController::class, 'cancel'])->whereNumber('event')->name('cancel');
         Route::middleware('permission:events.view')->get('/{event}/participants', [EventParticipantController::class, 'index'])->whereNumber('event')->name('participants.index');
         Route::get('/{event}/report', [EventReportController::class, 'summary'])->whereNumber('event')->name('report.summary');
@@ -65,6 +66,8 @@ Route::middleware(['auth:sanctum', 'organization', 'organization.access', 'modul
         Route::get('/{event}/reports/passes', [EventReportController::class, 'passes'])->whereNumber('event')->name('reports.passes');
         Route::get('/{event}/reports/passes/export', [EventReportController::class, 'exportPasses'])->whereNumber('event')->name('reports.passes.export');
         Route::middleware('permission:events.invitations.send')->post('/{event}/participants', [EventParticipantController::class, 'store'])->whereNumber('event')->name('participants.store');
+        Route::middleware('permission:events.invitations.send')->post('/{event}/participants/send-invitations', [EventParticipantController::class, 'sendBulkInvitations'])->whereNumber('event')->name('participants.send-bulk-invitations');
+        Route::middleware('permission:events.invitations.send')->post('/{event}/participants/{participant}/send-invitation', [EventParticipantController::class, 'sendInvitation'])->whereNumber('event')->whereNumber('participant')->name('participants.send-invitation');
         Route::middleware('permission:events.invitations.send')->post('/{event}/participants/{participant}/pass', [EventPassController::class, 'issue'])->whereNumber('event')->whereNumber('participant')->name('participants.pass.issue');
         Route::middleware('permission:events.invitations.send')->get('/{event}/passes/{pass}/print', [EventPassController::class, 'print'])->whereNumber('event')->whereNumber('pass')->name('passes.print');
         Route::middleware('permission:events.invitations.send')->get('/{event}/pass-deliveries', [EventPassController::class, 'deliveryStatus'])->whereNumber('event')->name('passes.delivery-status');

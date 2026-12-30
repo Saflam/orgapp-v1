@@ -94,6 +94,34 @@ class EventController extends Controller
         return response()->json(['data' => $record]);
     }
 
+
+    public function complete(Request $request, int $event): JsonResponse
+    {
+        $organization = $this->organization();
+        $record = DB::transaction(function () use ($organization, $event, $request): Event {
+            $record = $this->events->queryForOrganization($organization)->lockForUpdate()->findOrFail($event);
+            if ($record->status === EventStatus::Completed) {
+                return $record;
+            }
+            if ($record->status !== EventStatus::Published) {
+                throw ValidationException::withMessages(['event' => 'Only published events can be marked as completed.']);
+            }
+
+            $inside = (int) $record->passes()->sum('current_inside');
+            if ($inside > 0) {
+                throw ValidationException::withMessages(['event' => "Cannot complete this event while {$inside} attendee(s) are still recorded as inside. Record their exits or resolve attendance first."]);
+            }
+
+            $record->status = EventStatus::Completed;
+            $record->completed_at = now();
+            $record->completed_by = (int) $request->user()->getAuthIdentifier();
+            $record->save();
+            return $record->refresh();
+        });
+
+        return response()->json(['data' => $record->load('completer:id,name,email')]);
+    }
+
     public function cancel(int $event): JsonResponse
     {
         $organization = $this->organization();
@@ -104,6 +132,9 @@ class EventController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($event);
 
+            if ($record->status === EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'A completed event cannot be cancelled.']);
+            }
             if ($record->status === EventStatus::Cancelled) {
                 return $record;
             }

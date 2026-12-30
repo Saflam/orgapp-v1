@@ -14,3 +14,9 @@ Route::middleware(['auth', 'organization', 'organization.access', 'module:Events
     ->whereNumber('event')
     ->middleware(EnsureEventListViewPermission::class)
     ->name('events.management.show');
+
+// Signed bearer link embedded in each individually addressed invitation email.
+Route::get('/events/public-pass/{organization}/{event}/{pass}', [\Modules\Events\Http\Controllers\Web\PublicEventPassController::class, 'show'])
+    ->whereNumber('organization')->whereNumber('event')->whereNumber('pass')
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('events.public-pass');

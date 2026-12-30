@@ -38,6 +38,8 @@ class CommitteeIndex extends Component
     public string $committeeTypeId = '';
     public string $unitId = '';
     public string $parentCommitteeId = '';
+    public bool $showEditForm = false;
+    public ?int $editingCommitteeId = null;
 
     public ?int $selectedCommitteeId = null;
     public bool $showTermPanel = false;
@@ -166,11 +168,76 @@ class CommitteeIndex extends Component
         $this->resetPage();
     }
 
+    public function editCommittee(int $committeeId): void
+    {
+        $this->authorizeManage();
+        $committee = Committee::query()
+            ->where('organization_id', $this->organization()->id)
+            ->whereKey($committeeId)
+            ->firstOrFail();
+
+        $this->editingCommitteeId = (int) $committee->id;
+        $this->name = $committee->name;
+        $this->kind = $committee->kind->value;
+        $this->committeeTypeId = (string) $committee->committee_type_id;
+        $this->unitId = $committee->unit_id !== null ? (string) $committee->unit_id : '';
+        $this->parentCommitteeId = $committee->parent_committee_id !== null ? (string) $committee->parent_committee_id : '';
+        $this->showEditForm = true;
+        $this->showCreateForm = false;
+        $this->resetValidation();
+    }
+
+    public function cancelEditCommittee(): void
+    {
+        $this->showEditForm = false;
+        $this->editingCommitteeId = null;
+        $this->reset(['name', 'kind', 'committeeTypeId', 'unitId', 'parentCommitteeId']);
+        $this->resetValidation();
+    }
+
+    public function updateCommittee(CommitteeService $service): void
+    {
+        $this->authorizeManage();
+        abort_unless($this->editingCommitteeId !== null, 404);
+
+        $validated = $this->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'kind' => ['required', 'in:recurring,temporary'],
+            'committeeTypeId' => ['required', 'integer'],
+            'unitId' => ['nullable', 'integer'],
+            'parentCommitteeId' => ['nullable', 'integer'],
+        ]);
+
+        $committee = Committee::query()
+            ->where('organization_id', $this->organization()->id)
+            ->whereKey($this->editingCommitteeId)
+            ->firstOrFail();
+
+        try {
+            $service->updateCommittee(
+                committee: $committee,
+                name: $validated['name'],
+                committeeTypeId: (int) $validated['committeeTypeId'],
+                kind: CommitteeKind::from($validated['kind']),
+                unitId: $validated['unitId'] !== '' ? (int) $validated['unitId'] : null,
+                parentCommitteeId: $validated['parentCommitteeId'] !== '' ? (int) $validated['parentCommitteeId'] : null,
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->addError('name', $exception instanceof \DomainException
+                ? $exception->getMessage()
+                : 'The committee could not be updated. Check the selected values and try again.');
+            return;
+        }
+
+        $this->cancelEditCommittee();
+        session()->flash('committee_message', 'Committee updated successfully.');
+    }
+
     public function manageTerms(int $committeeId): void
     {
         $this->authorizeManage();
         $committee = Committee::query()->where('organization_id', $this->organization()->id)->whereKey($committeeId)->firstOrFail();
-        abort_unless($committee->kind === CommitteeKind::RECURRING, 422, 'Only recurring committees can have terms.');
 
         $this->selectedCommitteeId = (int) $committee->id;
         $this->showTermPanel = true;
@@ -417,7 +484,7 @@ class CommitteeIndex extends Component
         ), 403);
         $types = CommitteeType::query()->where('organization_id', $organization->id)->where('is_active', true)->orderBy('name')->get();
         $units = Unit::query()->where('organization_id', $organization->id)->orderBy('name')->get();
-        $parentCommittees = Committee::query()->where('organization_id', $organization->id)->where('status', '!=', 'archived')->orderBy('name')->get();
+        $parentCommittees = Committee::query()->where('organization_id', $organization->id)->where('status', '!=', 'archived')->when($this->editingCommitteeId !== null, fn ($query) => $query->whereKeyNot($this->editingCommitteeId))->orderBy('name')->get();
         $canManage = app(AuthorizationService::class)->can(auth()->user(), 'committee.manage', new AuthorizationContext((int) $organization->id));
 
         $committees = Committee::query()

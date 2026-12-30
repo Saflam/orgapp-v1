@@ -15,6 +15,9 @@ class EventAttendanceCorrectionService
     {
         return DB::transaction(function () use ($organization, $eventId, $passId, $targetInside, $userId, $reason): EventAttendanceCorrection {
             $event = Event::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($eventId);
+            if ($event->status === \Modules\Events\Enums\EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Attendance corrections are locked because this event has been completed.']);
+            }
             $pass = EventPass::query()->where('organization_id', $organization->id)->where('event_id', $event->id)->lockForUpdate()->findOrFail($passId);
 
             if ($pass->attendees()->exists()) {
@@ -53,6 +56,9 @@ class EventAttendanceCorrectionService
     {
         return DB::transaction(function () use ($organization, $eventId, $passId, $attendeeId, $targetStatus, $userId, $reason): EventAttendanceCorrection {
             $event = Event::query()->where('organization_id', $organization->id)->lockForUpdate()->findOrFail($eventId);
+            if ($event->status === \Modules\Events\Enums\EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Attendance corrections are locked because this event has been completed.']);
+            }
             $pass = EventPass::query()->where('organization_id', $organization->id)->where('event_id', $event->id)->lockForUpdate()->findOrFail($passId);
             $attendee = $pass->attendees()->where('organization_id', $organization->id)->where('event_id', $event->id)->whereKey($attendeeId)->lockForUpdate()->firstOrFail();
 

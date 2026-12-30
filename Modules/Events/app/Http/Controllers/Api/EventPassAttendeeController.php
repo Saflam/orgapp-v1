@@ -13,6 +13,7 @@ use Modules\Core\Models\Organization;
 use Modules\Events\Models\Event;
 use Modules\Events\Models\EventPass;
 use Modules\Events\Models\EventPassAttendee;
+use Modules\Events\Enums\EventStatus;
 
 class EventPassAttendeeController extends Controller
 {
@@ -59,6 +60,10 @@ class EventPassAttendeeController extends Controller
         ]);
 
         $updated = DB::transaction(function () use ($passRecord, $attendee, $validated) {
+            $lockedEvent = Event::query()->whereKey($passRecord->event_id)->lockForUpdate()->firstOrFail();
+            if ($lockedEvent->status === EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Pass attendee rosters are locked because this event has been completed.']);
+            }
             $lockedPass = EventPass::query()->whereKey($passRecord->id)->lockForUpdate()->firstOrFail();
             if ($lockedPass->status !== 'active' || (int) $lockedPass->current_inside > 0 || $lockedPass->attendanceScans()->exists()) {
                 throw ValidationException::withMessages(['attendee' => 'The roster cannot be edited after attendance scanning begins or when the pass is inactive.']);
@@ -88,6 +93,10 @@ class EventPassAttendeeController extends Controller
         [, , $passRecord] = $this->resolvePass($event, $pass);
 
         DB::transaction(function () use ($passRecord, $attendee): void {
+            $lockedEvent = Event::query()->whereKey($passRecord->event_id)->lockForUpdate()->firstOrFail();
+            if ($lockedEvent->status === EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Pass attendee rosters are locked because this event has been completed.']);
+            }
             $lockedPass = EventPass::query()->whereKey($passRecord->id)->lockForUpdate()->firstOrFail();
             if ($lockedPass->status !== 'active' || (int) $lockedPass->current_inside > 0 || $lockedPass->attendanceScans()->exists()) {
                 throw ValidationException::withMessages(['attendee' => 'The roster cannot be changed after attendance scanning begins or when the pass is inactive.']);
@@ -123,6 +132,10 @@ class EventPassAttendeeController extends Controller
             ->findOrFail($event);
 
         $records = DB::transaction(function () use ($organization, $eventRecord, $pass, $validated, $request) {
+            $lockedEvent = Event::query()->whereKey($eventRecord->id)->lockForUpdate()->firstOrFail();
+            if ($lockedEvent->status === EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Pass attendee rosters are locked because this event has been completed.']);
+            }
             $passRecord = EventPass::query()
                 ->where('organization_id', $organization->id)
                 ->where('event_id', $eventRecord->id)

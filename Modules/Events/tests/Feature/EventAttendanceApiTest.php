@@ -241,11 +241,27 @@ class EventAttendanceApiTest extends TestCase
     public function test_scan_requires_attendance_permission(): void
     {
         [$organization, $user] = $this->authorizedUser('events.view');
-        [, , $token] = $this->pass($organization, $user);
+        [$event, , $token] = $this->pass($organization, $user);
+
+        // Organization-level scan permission alone does not grant event access.
+        $this->actingAs($user)->postJson($this->url($organization, '/api/v1/events/attendance/scan'), [
+            'token' => $token, 'action' => 'entry', 'quantity' => 1,
+        ])->assertForbidden();
+
+        // An active volunteer assignment grants access to this event without
+        // requiring events.attendance.scan on the organization role.
+        \Modules\Events\Models\EventVolunteer::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'user_id' => $user->id,
+            'assigned_by' => $user->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+        ]);
 
         $this->actingAs($user)->postJson($this->url($organization, '/api/v1/events/attendance/scan'), [
-            'token' => $token, 'action' => 'entry',
-        ])->assertForbidden();
+            'token' => $token, 'action' => 'entry', 'quantity' => 1,
+        ])->assertOk();
     }
 
     public function test_pass_from_another_organization_cannot_be_scanned(): void

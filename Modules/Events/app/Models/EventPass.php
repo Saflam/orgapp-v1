@@ -53,6 +53,11 @@ class EventPass extends Model
         return $this->hasMany(EventAttendanceScan::class);
     }
 
+    public function latestAttendanceScan(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(EventAttendanceScan::class)->latestOfMany('scanned_at');
+    }
+
     public function issuer(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, 'issued_by');

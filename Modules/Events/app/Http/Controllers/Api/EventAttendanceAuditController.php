@@ -68,6 +68,11 @@ class EventAttendanceAuditController extends Controller
                         'id' => $scan->pass->participant->id,
                         'name' => $scan->pass->participant->name,
                         'participant_type' => $scan->pass->participant->participant_type,
+                        'member' => $scan->pass->participant->member ? [
+                            'unit' => $scan->pass->participant->member->unit ? [
+                                'name' => $scan->pass->participant->member->unit->name,
+                            ] : null,
+                        ] : null,
                     ] : null,
                 ] : null,
                 'attendee' => $scan->attendee ? [

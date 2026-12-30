@@ -28,6 +28,30 @@ class EventLifecycleApiTest extends TestCase
         config(['app.deployment_mode' => 'multi', 'app.organization_base_domain' => 'example.test']);
     }
 
+    public function test_admin_can_complete_published_event_only_when_no_attendees_are_inside(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.publish');
+        $event = $this->event($organization, $user);
+        $pass = $this->pass($organization, $event, $user, currentInside: 1);
+        $endpoint = $this->url($organization, "/api/v1/events/{$event->id}/complete");
+
+        $this->actingAs($user)->postJson($endpoint)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['event']);
+
+        $pass->forceFill(['current_inside' => 0])->save();
+        $this->actingAs($user)->postJson($endpoint)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        $this->assertDatabaseHas('events', [
+            'id' => $event->id,
+            'status' => 'completed',
+            'completed_by' => $user->id,
+        ]);
+        $this->assertNotNull($event->fresh()->completed_at);
+    }
+
     public function test_cancelling_an_event_revokes_active_passes_and_is_idempotent(): void
     {
         Notification::fake();
@@ -114,6 +138,9 @@ class EventLifecycleApiTest extends TestCase
         $event->forceFill([
             'starts_at' => now()->subDays(2),
             'ends_at' => now()->subDay(),
+            'status' => 'completed',
+            'completed_at' => now(),
+            'completed_by' => $user->id,
         ])->save();
         $participant = $this->participant($organization, $event);
 
@@ -152,6 +179,9 @@ class EventLifecycleApiTest extends TestCase
         $event->forceFill([
             'starts_at' => now()->subDays(2),
             'ends_at' => now()->subDay(),
+            'status' => 'completed',
+            'completed_at' => now(),
+            'completed_by' => $user->id,
         ])->save();
         $participant = $this->participant($organization, $event);
         $pass = $this->pass($organization, $event, $user, participant: $participant);
@@ -185,6 +215,9 @@ class EventLifecycleApiTest extends TestCase
         $event->forceFill([
             'starts_at' => now()->subDays(2),
             'ends_at' => now()->subDay(),
+            'status' => 'completed',
+            'completed_at' => now(),
+            'completed_by' => $user->id,
         ])->save();
         $participant = $this->participant($organization, $event);
         $endpoint = $this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/no-show");
@@ -376,6 +409,9 @@ class EventLifecycleApiTest extends TestCase
         ]);
         // Only used by this test class to validate revocation through the public endpoint.
         $pass->setAttribute('token_for_test', $token);
+        // Keep the test-only token out of Eloquent's dirty attributes so later saves
+        // never attempt to write a non-existent database column.
+        $pass->syncOriginalAttribute('token_for_test');
         return $pass;
     }
 

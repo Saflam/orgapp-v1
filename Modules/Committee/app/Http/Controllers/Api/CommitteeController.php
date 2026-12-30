@@ -11,6 +11,7 @@ use Modules\Committee\Http\Requests\UpdateCommitteeRequest;
 use Modules\Committee\Http\Requests\UpdateCommitteeTermRequest;
 use Modules\Committee\Models\Committee;
 use Modules\Committee\Models\CommitteeTerm;
+use Modules\Committee\Enums\CommitteeKind;
 use Modules\Committee\Services\CommitteeService;
 use Modules\Committee\Transformers\CommitteeResource;
 use Modules\Committee\Transformers\CommitteeTermResource;
@@ -87,6 +88,8 @@ class CommitteeController extends Controller
         $committee = $committeeService->updateCommittee(
             committee: $committee,
             name: $request->string('name')->toString(),
+            committeeTypeId: $request->integer('committee_type_id'),
+            kind: CommitteeKind::from($request->string('kind')->toString()),
             unitId: $request->input('unit_id'),
             parentCommitteeId: $request->input('parent_committee_id'),
         );

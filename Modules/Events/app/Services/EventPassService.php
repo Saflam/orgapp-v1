@@ -124,6 +124,44 @@ class EventPassService
         ];
     }
 
+    /**
+     * Explicitly send (or resend) an invitation email for one participant.
+     * A pass is created only when the administrator requests email delivery.
+     */
+    public function sendInvitationEmail(Organization $organization, Event $event, EventParticipant $participant, ?int $issuerId): EventPass
+    {
+        if ((int) $event->organization_id !== (int) $organization->id
+            || (int) $participant->organization_id !== (int) $organization->id
+            || (int) $participant->event_id !== (int) $event->id) {
+            abort(404);
+        }
+
+        if (in_array($participant->status, ['cancelled', 'declined'], true)) {
+            throw ValidationException::withMessages(['participant' => 'Cancelled or declined invitees cannot receive invitation emails.']);
+        }
+
+        $participant->loadMissing(['member.user', 'pass']);
+        $recipient = $participant->email ?: $participant->member?->user?->email;
+        if (! $recipient) {
+            throw ValidationException::withMessages(['email' => 'This invitee does not have a deliverable email address.']);
+        }
+
+        if (! $participant->pass) {
+            $issued = $this->issue($organization, $event, $participant, $issuerId);
+            if ($issued['pass']->notification_delivery_status === 'failed') {
+                throw ValidationException::withMessages(['notification' => 'The invitation email could not be queued. Please try again.']);
+            }
+            return $issued['pass'];
+        }
+
+        $pass = $participant->pass;
+        if (in_array($pass->notification_delivery_status, ['queued', 'sending'], true)) {
+            throw ValidationException::withMessages(['notification' => 'An invitation email is already queued or being sent to this invitee.']);
+        }
+
+        return $this->retryDelivery($organization, $event, $pass);
+    }
+
     public function revoke(Organization $organization, Event $event, EventPass $pass): EventPass
     {
         if ((int) $event->organization_id !== (int) $organization->id
@@ -160,9 +198,8 @@ class EventPassService
 
 
     /**
-     * Safely retry a failed pass email by rotating the bearer token. The old QR
-     * token becomes invalid immediately; the replacement token is never returned
-     * by this endpoint and is only delivered through the queued email.
+     * Safely resend a pass email by rotating the bearer token. The old QR token
+     * becomes invalid immediately; the replacement is only delivered by email.
      */
     public function retryDelivery(Organization $organization, Event $event, EventPass $pass): EventPass
     {
@@ -204,21 +241,21 @@ class EventPassService
                     ->findOrFail($pass->id);
     
                 if ($lockedEvent->status !== EventStatus::Published) {
-                    throw ValidationException::withMessages(['event' => 'Pass delivery can only be retried for a published event.']);
+                    throw ValidationException::withMessages(['event' => 'Invitation emails can only be sent for published events.']);
                 }
     
                 if ($lockedEvent->ends_at !== null && $lockedEvent->ends_at->lessThanOrEqualTo(now())) {
-                    throw ValidationException::withMessages(['event' => 'Pass delivery cannot be retried after the event has ended.']);
+                    throw ValidationException::withMessages(['event' => 'Invitation emails cannot be sent after the event has ended.']);
                 }
     
                 if ($lockedPass->status !== 'active') {
-                    throw ValidationException::withMessages(['pass' => 'Only active passes can be retried.']);
+                    throw ValidationException::withMessages(['pass' => 'Only active passes can receive an invitation email.']);
                 }
                 if ((int) $lockedPass->current_inside > 0) {
-                    throw ValidationException::withMessages(['pass' => 'Pass delivery cannot be retried while people are recorded inside the event.']);
+                    throw ValidationException::withMessages(['pass' => 'Pass delivery cannot be resent while people are recorded inside the event.']);
                 }
-                if ($lockedPass->notification_delivery_status !== 'failed') {
-                    throw ValidationException::withMessages(['notification' => 'Only failed pass deliveries can be retried.']);
+                if (! in_array($lockedPass->notification_delivery_status, ['failed', 'sent', 'not_requested'], true)) {
+                    throw ValidationException::withMessages(['notification' => 'This pass is not currently available for a new email delivery.']);
                 }
                 if (in_array($participant->status, ['cancelled', 'declined'], true)) {
                     throw ValidationException::withMessages(['participant' => 'A cancelled or declined participant cannot receive a pass.']);

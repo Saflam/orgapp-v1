@@ -9,7 +9,9 @@ use Modules\Core\Data\AuthorizationContext;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Unit;
 use Modules\Core\Services\AuthorizationService;
+use Modules\Events\Data\EventAuthorizationContext;
 use Modules\Events\Models\EventCategory;
+use Modules\Events\Models\EventVolunteer;
 use Modules\Events\Services\EventManagementService;
 
 class EventManagementPageController extends Controller
@@ -43,8 +45,11 @@ class EventManagementPageController extends Controller
         $organization = $currentOrganization->get();
         abort_unless($organization instanceof Organization, 404, 'Organization not found.');
 
-        $visibleQuery = $events->queryVisibleTo($organization, $request->user(), 'events.view')
-            ->with(['category:id,name', 'unit:id,name']);
+        $volunteerEventIds = $request->attributes->get('events.view.volunteer_event_ids', []);
+        $visibleQuery = $volunteerEventIds !== []
+            ? \Modules\Events\Models\Event::query()->where('organization_id', $organization->id)->whereIn('id', $volunteerEventIds)
+            : $events->queryVisibleTo($organization, $request->user(), 'events.view');
+        $visibleQuery->with(['category:id,name', 'unit:id,name']);
 
         $selectedEvent = null;
         $activeTab = in_array($request->query('tab'), ['upcoming', 'completed', 'cancelled'], true)
@@ -58,13 +63,9 @@ class EventManagementPageController extends Controller
             $listQuery = clone $visibleQuery;
 
             if ($activeTab === 'upcoming') {
-                $listQuery->where(function ($query): void {
-                    $query->whereNull('ends_at')->orWhere('ends_at', '>=', now());
-                })->where('status', '!=', 'cancelled');
+                $listQuery->whereNotIn('status', ['cancelled', 'completed']);
             } elseif ($activeTab === 'completed') {
-                $listQuery->whereNotNull('ends_at')
-                    ->where('ends_at', '<', now())
-                    ->where('status', '!=', 'cancelled');
+                $listQuery->where('status', 'completed');
             } else {
                 $listQuery->where('status', 'cancelled');
             }
@@ -130,16 +131,14 @@ class EventManagementPageController extends Controller
             new AuthorizationContext((int) $organization->id, (int) $unit->id),
         ))->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
 
-        $canScanOrganization = $authorization->can(
-            $request->user(),
-            'events.attendance.scan',
-            new AuthorizationContext((int) $organization->id),
-        );
-        $canScanAnyUnit = $units->contains(fn (Unit $unit): bool => $authorization->can(
-            $request->user(),
-            'events.attendance.scan',
-            new AuthorizationContext((int) $organization->id, (int) $unit->id),
-        ));
+        // Event-specific active volunteer assignment is the scan authorization.
+        // The attendance service rechecks this against the scanned pass's event.
+        $canScanEvents = EventVolunteer::query()
+            ->where('organization_id', $organization->id)
+            ->where('user_id', (int) $request->user()->getAuthIdentifier())
+            ->where('status', 'active')
+            ->whereHas('event', fn ($query) => $query->where('status', 'published'))
+            ->exists();
 
         $reportableUnitIds = $units->filter(fn (Unit $unit): bool => $authorization->can(
             $request->user(),
@@ -203,7 +202,7 @@ class EventManagementPageController extends Controller
             'canManageVolunteersOrganization' => $canManageVolunteersOrganization,
             'volunteerableUnitIds' => $volunteerableUnitIds,
             'inviteableUnitIds' => $inviteableUnitIds,
-            'canScanEvents' => $canScanOrganization || $canScanAnyUnit,
+            'canScanEvents' => $canScanEvents,
             'canViewReports' => $authorization->can($request->user(), 'events.reports.view', new AuthorizationContext((int) $organization->id)),
             'reportableUnitIds' => $reportableUnitIds,
             'canAuditAttendanceOrganization' => $canAuditAttendanceOrganization,

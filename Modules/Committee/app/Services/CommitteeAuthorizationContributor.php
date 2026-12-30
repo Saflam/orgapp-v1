@@ -17,63 +17,96 @@ use Modules\Member\Models\Member;
 
 class CommitteeAuthorizationContributor implements AuthorizationContributor
 {
+    /** @var array<string, \\Modules\\Core\\Models\\Permission|null> */
+    private array $permissionCache = [];
+
+    /** @var array<string, bool> */
+    private array $moduleEnabledCache = [];
+
+    /** @var array<string, Member|null> */
+    private array $memberCache = [];
+
+    /** @var array<int, \\Illuminate\\Support\\Collection> */
+    private array $membershipCache = [];
+
     public function can(
         User $user,
         string $permissionCode,
         AuthorizationContext $context,
     ): bool {
-        $permission = Permission::query()
-            ->where('code', $permissionCode)
-            ->first();
+        if (! array_key_exists($permissionCode, $this->permissionCache)) {
+            $this->permissionCache[$permissionCode] = Permission::query()
+                ->where('code', $permissionCode)
+                ->first();
+        }
 
-        if (! $permission || ! $this->permissionModuleIsEnabled($context->organizationId, $permission->module)) {
+        $permission = $this->permissionCache[$permissionCode];
+
+        if (
+            ! $permission
+            || ! $this->permissionModuleIsEnabled($context->organizationId, $permission->module)
+        ) {
             return false;
         }
 
-        $member = Member::query()
-            ->where('organization_id', $context->organizationId)
-            ->where('user_id', $user->id)
-            ->first();
+        $memberKey = $user->id . ':' . $context->organizationId;
+
+        if (! array_key_exists($memberKey, $this->memberCache)) {
+            $this->memberCache[$memberKey] = Member::query()
+                ->where('organization_id', $context->organizationId)
+                ->where('user_id', $user->id)
+                ->first();
+        }
+
+        $member = $this->memberCache[$memberKey];
 
         if (! $member) {
             return false;
         }
 
-        $today = Carbon::today();
+        // The same effective memberships and designation permissions are used
+        // for every permission check during dashboard/navigation rendering.
+        // Keep them in memory for this request instead of re-running the
+        // membership/term/designation joins for every Finance permission.
+        if (! isset($this->membershipCache[$member->id])) {
+            $today = Carbon::today();
 
-        $memberships = CommitteeMembership::query()
-            ->where('member_id', $member->id)
-            ->where('status', CommitteeMembershipStatus::ACTIVE)
-            ->where(function ($query) use ($today): void {
-                $query->whereNull('start_date')->orWhereDate('start_date', '<=', $today);
-            })
-            ->where(function ($query) use ($today): void {
-                $query->whereNull('end_date')->orWhereDate('end_date', '>=', $today);
-            })
-            ->whereHas('committeeTerm', function ($query) use ($context, $today): void {
-                $query
-                    ->where('status', CommitteeTermStatus::ACTIVE)
-                    ->whereDate('start_date', '<=', $today)
-                    ->whereDate('end_date', '>=', $today)
-                    ->whereHas('committee', function ($query) use ($context): void {
-                        $query
-                            ->where('organization_id', $context->organizationId)
-                            ->where('status', CommitteeStatus::ACTIVE)
-                            ->whereHas('organization.modules', function ($query): void {
-                                $query
-                                    ->where('module', 'Committee')
-                                    ->where('is_enabled', true);
-                            });
-                    });
-            })
-            ->whereHas('designation', function ($query) use ($context): void {
-                $query->where('organization_id', $context->organizationId);
-            })
-            ->with([
-                'designation.permissions',
-                'committeeTerm.committee',
-            ])
-            ->get();
+            $this->membershipCache[$member->id] = CommitteeMembership::query()
+                ->where('member_id', $member->id)
+                ->where('status', CommitteeMembershipStatus::ACTIVE)
+                ->where(function ($query) use ($today): void {
+                    $query->whereNull('start_date')->orWhereDate('start_date', '<=', $today);
+                })
+                ->where(function ($query) use ($today): void {
+                    $query->whereNull('end_date')->orWhereDate('end_date', '>=', $today);
+                })
+                ->whereHas('committeeTerm', function ($query) use ($context, $today): void {
+                    $query
+                        ->where('status', CommitteeTermStatus::ACTIVE)
+                        ->whereDate('start_date', '<=', $today)
+                        ->whereDate('end_date', '>=', $today)
+                        ->whereHas('committee', function ($query) use ($context): void {
+                            $query
+                                ->where('organization_id', $context->organizationId)
+                                ->where('status', CommitteeStatus::ACTIVE)
+                                ->whereHas('organization.modules', function ($query): void {
+                                    $query
+                                        ->where('module', 'Committee')
+                                        ->where('is_enabled', true);
+                                });
+                        });
+                })
+                ->whereHas('designation', function ($query) use ($context): void {
+                    $query->where('organization_id', $context->organizationId);
+                })
+                ->with([
+                    'designation.permissions',
+                    'committeeTerm.committee',
+                ])
+                ->get();
+        }
+
+        $memberships = $this->membershipCache[$member->id];
 
         foreach ($memberships as $membership) {
             $committee = $membership->committeeTerm?->committee;
@@ -109,17 +142,22 @@ class CommitteeAuthorizationContributor implements AuthorizationContributor
 
     private function permissionModuleIsEnabled(int $organizationId, string $module): bool
     {
-        $normalizedModule = strtolower(trim($module));
+        $moduleName = strtolower(trim($module));
+        $cacheKey = $organizationId . ':' . $moduleName;
 
         // Core and Member are required modules for every organization.
-        if (in_array($normalizedModule, ['core', 'member'], true)) {
+        if (in_array($moduleName, ['core', 'member'], true)) {
             return true;
         }
 
-        return OrganizationModule::query()
-            ->where('organization_id', $organizationId)
-            ->whereRaw('LOWER(module) = ?', [$normalizedModule])
-            ->where('is_enabled', true)
-            ->exists();
+        if (! array_key_exists($cacheKey, $this->moduleEnabledCache)) {
+            $this->moduleEnabledCache[$cacheKey] = OrganizationModule::query()
+                ->where('organization_id', $organizationId)
+                ->whereRaw('LOWER(module) = ?', [$moduleName])
+                ->where('is_enabled', true)
+                ->exists();
+        }
+
+        return $this->moduleEnabledCache[$cacheKey];
     }
 }

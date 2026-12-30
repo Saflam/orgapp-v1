@@ -31,7 +31,7 @@
     }
     $organizationNavigationGroups = collect($organizationNavigationItems)->groupBy('group');
 @endphp
-<html lang="en" data-theme="{{ $organizationTheme }}" @if ($isSaradhiBranding) style="--ink:#18344a;--muted:#60788a;--line:#d8e5ed;--panel:#ffffff;--canvas:#f3f8fb;--sidebar:#176da8;--sidebar-muted:#e3f2fb;--sidebar-hover:#0f568b;--brand:#1678b9;--brand-soft:#e5f4fc;--danger:#a12626;--ok:#176b45;--saradhi-yellow:#ffdf00;" @endif>
+<html lang="en" data-theme="{{ $organizationTheme }}" @if ($isSaradhiBranding) style="--ink:#18344a;--muted:#60788a;--line:#d8e5ed;--panel:#ffffff;--canvas:#f3f8fb;--sidebar:#176da8;--sidebar-muted:#e3f2fb;--sidebar-hover:#0f568b;--brand:#176da8;--brand-soft:#e5f4fc;--danger:#a12626;--ok:#176b45;--saradhi-yellow:#ffdf00;" @endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,11 +44,11 @@
             .sidebar .brand { color: #fff; }
             .sidebar .brand-logo { max-width: 174px; max-height: 62px; }
             .sidebar .nav-link.active,
-            .sidebar .nav-group-toggle.active { background: #0f568b; border-color: #ffdf00; color: #fff; }
+            .sidebar .nav-group-toggle.active { background: #0f568b; border-color: transparent; color: #fff; }
             .sidebar .nav-link:hover,
             .sidebar .nav-group-toggle:hover { background: #0f568b; color: #fff; }
-            .btn:not(.secondary):not(.danger) { background: #1678b9; }
-            .btn:not(.secondary):not(.danger):hover { background: #0f6199; }
+            .btn:not(.secondary):not(.danger) { background: #176da8; border-color: #176da8; color: #fff; }
+            .btn:not(.secondary):not(.danger):hover { background: #0f568b; border-color: #0f568b; }
             input:focus, select:focus { border-color: #1678b9; box-shadow: 0 0 0 3px rgb(22 120 185 / 14%); }
             ::selection { background: #ffdf00; color: #12324a; }
         </style>

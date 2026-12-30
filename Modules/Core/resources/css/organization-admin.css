@@ -8,7 +8,7 @@
             --sidebar: #111d32;
             --sidebar-muted: #a8b4c8;
             --sidebar-hover: #1d2c46;
-            --brand: #4776e6;
+            --brand: var(--sidebar);
             --brand-soft: #edf2ff;
             --danger: #a12626;
             --ok: #176b45;
@@ -61,7 +61,7 @@
         .nav-sublist .nav-link { min-height: 38px; padding: 8px 10px; font-size: 12px; }
         .nav-link { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 10px 12px; border: 1px solid transparent; border-radius: 9px; color: var(--sidebar-muted); font-size: 13px; font-weight: 600; transition: background .15s ease, color .15s ease; }
         .nav-link:hover { background: var(--sidebar-hover); color: #fff; }
-        .nav-link.active { background: #263a5c; border-color: #344b70; color: #fff; }
+        .nav-link.active { background: var(--sidebar-hover); border-color: transparent; color: #fff; }
         .nav-count { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; margin-left: auto; padding: 0 6px; border-radius: 999px; background: #e9a23b; color: #182338; font-size: 10px; font-weight: 800; line-height: 1; }
         .nav-icon { display: inline-grid; place-items: center; width: 20px; font-size: 16px; }
         .sidebar-spacer { flex: 1; min-height: 26px; }
@@ -102,6 +102,41 @@
         .btn:disabled { cursor: wait; opacity: .7; }
         .btn.secondary { border-color: var(--line); background: var(--panel); color: var(--ink); }
         .btn.danger { background: var(--danger); }
+
+        /* Shared control styling across organization and system admin modules. */
+        .workspace :is(button, a[role="button"], .btn, .committee-button, .article-btn, .banner-btn, .s-ui-button) {
+            box-sizing: border-box;
+            font-family: inherit;
+            font-weight: 600;
+            line-height: 1.2;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+        .workspace :is(button, a[role="button"], .btn, .committee-button, .article-btn, .banner-btn, .s-ui-button):focus-visible {
+            outline: 3px solid color-mix(in srgb, var(--brand) 28%, transparent);
+            outline-offset: 2px;
+        }
+        .workspace :is(button, a[role="button"], .btn, .committee-button, .article-btn, .banner-btn, .s-ui-button):disabled,
+        .workspace :is(button, a[role="button"], .btn, .committee-button, .article-btn, .banner-btn, .s-ui-button)[aria-disabled="true"] {
+            cursor: not-allowed;
+            opacity: .6;
+        }
+        /* Tailwind primary actions use the same accent as the organization sidebar. */
+        .workspace :is(button, a)[class~="bg-indigo-600"],
+        .workspace :is(button, a)[class~="bg-indigo-700"] {
+            background-color: var(--brand) !important;
+            border-color: var(--brand) !important;
+            color: #fff !important;
+        }
+        .workspace :is(button, a)[class~="bg-indigo-600"]:hover,
+        .workspace :is(button, a)[class~="bg-indigo-700"]:hover {
+            background-color: color-mix(in srgb, var(--brand) 86%, #000) !important;
+            border-color: color-mix(in srgb, var(--brand) 86%, #000) !important;
+            color: #fff !important;
+        }
+        .workspace [class~="text-indigo-600"],
+        .workspace [class~="text-indigo-700"] { color: var(--brand) !important; }
         .actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
         table { width: 100%; border-collapse: collapse; }
         th, td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }

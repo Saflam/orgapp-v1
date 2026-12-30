@@ -4,6 +4,7 @@ namespace Modules\Member\Http\Controllers\Web;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Support\Organization\CurrentOrganization;
+use App\Support\Mail\EmailDeliveryPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -35,7 +36,7 @@ class MemberPaymentDocumentController extends Controller
             ->setPaper('a4')->stream('membership-payment-statement-' . $memberRecord->id . '.pdf');
     }
 
-    public function sendStatement(int $member, Request $request, CurrentOrganization $currentOrganization, AuthorizationService $authorization): RedirectResponse
+    public function sendStatement(int $member, Request $request, CurrentOrganization $currentOrganization, AuthorizationService $authorization, EmailDeliveryPolicy $emailDeliveryPolicy): RedirectResponse
     {
         [$organization, $memberRecord] = $this->authorizedMember($member, $currentOrganization, $authorization, 'membership.payment.receive');
         $obligations = MemberPaymentObligation::query()
@@ -45,6 +46,10 @@ class MemberPaymentDocumentController extends Controller
         abort_if($obligations->isEmpty(), 404, 'There are no outstanding obligations for this member.');
         $recipient = $memberRecord->user?->email;
         abort_unless($recipient, 422, 'The member does not have an email address.');
+        if (! $emailDeliveryPolicy->allows($recipient)) {
+            $emailDeliveryPolicy->logSuppressed($recipient, 'membership-payment-statement');
+            return back()->with('status', 'Payment statement email suppressed by the current email testing policy.');
+        }
 
         $document = $this->statementData($organization, $memberRecord, $obligations);
         $pdf = Pdf::loadView('member::documents.payment-statement', $document)->setPaper('a4')->output();
@@ -66,12 +71,16 @@ class MemberPaymentDocumentController extends Controller
             ->setPaper('a4')->stream('receipt-' . $paymentRecord->receipt_number . '.pdf');
     }
 
-    public function emailReceipt(int $member, int $payment, CurrentOrganization $currentOrganization, AuthorizationService $authorization): RedirectResponse
+    public function emailReceipt(int $member, int $payment, CurrentOrganization $currentOrganization, AuthorizationService $authorization, EmailDeliveryPolicy $emailDeliveryPolicy): RedirectResponse
     {
         [$organization, $memberRecord] = $this->authorizedMember($member, $currentOrganization, $authorization, 'membership.payment.receive');
         $paymentRecord = $this->paymentForMember($organization->id, $memberRecord->id, $payment);
         $recipient = $memberRecord->user?->email;
         abort_unless($recipient, 422, 'The member does not have an email address.');
+        if (! $emailDeliveryPolicy->allows($recipient)) {
+            $emailDeliveryPolicy->logSuppressed($recipient, 'membership-payment-receipt');
+            return back()->with('status', 'Payment receipt email suppressed by the current email testing policy.');
+        }
         $document = $this->receiptData($organization, $memberRecord, $paymentRecord);
         $pdf = Pdf::loadView('member::documents.payment-receipt', $document)->setPaper('a4')->output();
 

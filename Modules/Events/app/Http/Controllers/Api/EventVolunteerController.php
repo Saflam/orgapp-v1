@@ -50,6 +50,10 @@ class EventVolunteerController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($event);
 
+            if (in_array($record->status?->value ?? $record->status, ['completed', 'cancelled'], true)) {
+                throw ValidationException::withMessages(['event' => 'Volunteers cannot be assigned after an event is completed or cancelled.']);
+            }
+
             $membership = OrganizationMembership::query()
                 ->where('organization_id', $organization->id)
                 ->where('user_id', $userId)

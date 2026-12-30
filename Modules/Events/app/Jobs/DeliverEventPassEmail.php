@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Modules\Events\Enums\EventStatus;
 use Modules\Events\Models\Event;
 use Modules\Events\Models\EventPass;
@@ -51,9 +52,10 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
         return 'event-pass-delivery:'.$this->passId;
     }
 
-    public function handle(): void
+    public function handle(?\App\Support\Mail\EmailDeliveryPolicy $emailDeliveryPolicy = null): void
     {
-        $pass = EventPass::query()->with(['event', 'participant'])->find($this->passId);
+        $emailDeliveryPolicy ??= app(\App\Support\Mail\EmailDeliveryPolicy::class);
+        $pass = EventPass::query()->with(['event.organization', 'participant.member.user'])->find($this->passId);
 
         if (! $pass) {
             return;
@@ -141,11 +143,27 @@ class DeliverEventPassEmail implements ShouldQueue, ShouldBeUnique
 
             if (! $recipient) {
                 $pass->forceFill(['notification_delivery_status' => 'not_requested'])->save();
-                    return;
+                return;
             }
 
+            if (! $emailDeliveryPolicy->allows($recipient)) {
+                $emailDeliveryPolicy->logSuppressed($recipient, 'event-pass-issued');
+                $pass->forceFill(['notification_delivery_status' => 'not_requested'])->save();
+                return;
+            }
+
+            $expiresAt = $pass->event->ends_at?->addDay() ?? now()->addDays(30);
+            $passUrl = URL::temporarySignedRoute('events.public-pass', $expiresAt, [
+                'organization' => $pass->organization_id,
+                'event' => $pass->event_id,
+                'pass' => $pass->id,
+            ]);
+            $inviteeName = $pass->participant?->member?->user?->name
+                ?: $pass->participant?->name
+                ?: 'Guest';
+
             Notification::route('mail', $recipient)->notify(
-                new \Modules\Events\Notifications\EventPassIssuedNotification($pass->event, $qrSvg)
+                new \Modules\Events\Notifications\EventPassIssuedNotification($pass->event, $qrSvg, $passUrl, $inviteeName)
             );
 
             $pass->forceFill([

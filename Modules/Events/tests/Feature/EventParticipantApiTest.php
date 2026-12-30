@@ -53,8 +53,7 @@ class EventParticipantApiTest extends TestCase
             ->assertJsonPath('data.participant_type', 'member')
             ->assertJsonPath('data.member_id', $member->id)
             ->assertJsonPath('data.status', 'invited')
-            ->assertJsonPath('data.pass.status', 'active')
-            ->assertJsonPath('data.pass.capacity', 1);
+            ->assertJsonPath('data.pass', null);
 
         $this->assertDatabaseHas('event_participants', [
             'organization_id' => $organization->id,
@@ -63,10 +62,8 @@ class EventParticipantApiTest extends TestCase
             'participant_type' => 'member',
             'status' => 'invited',
         ]);
-        $pass = EventPass::query()->where('event_id', $event->id)->whereHas('participant', fn ($query) => $query->where('member_id', $member->id))->firstOrFail();
-        $this->assertSame('active', $pass->status);
-        $this->assertNotEmpty($pass->qr_artifact_path);
-        $this->assertTrue(Storage::disk('local')->exists($pass->qr_artifact_path));
+        $this->assertDatabaseMissing('event_passes', ['event_id' => $event->id]);
+        Queue::assertNothingPushed();
     }
 
     public function test_authorized_user_can_invite_a_guest(): void
@@ -88,7 +85,63 @@ class EventParticipantApiTest extends TestCase
             ->assertJsonPath('data.email', 'guest@example.test')
             ->assertJsonPath('data.status', 'invited');
 
-        Notification::assertSentOnDemand(EventLifecycleNotification::class);
+        Notification::assertNothingSent();
+    }
+
+    public function test_invitation_email_is_sent_only_after_explicit_admin_action(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.invitations.send');
+        $event = $this->publishedRestrictedEvent($organization, $user);
+        $participant = EventParticipant::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'participant_type' => 'guest',
+            'name' => 'Email Guest',
+            'email' => 'email-guest@example.test',
+            'status' => 'invited',
+            'invited_by' => $user->id,
+            'invited_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson($this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/send-invitation"))
+            ->assertAccepted()
+            ->assertJsonPath('data.participant_id', $participant->id)
+            ->assertJsonPath('data.notification_status', 'queued');
+
+        $this->assertDatabaseHas('event_passes', [
+            'event_id' => $event->id,
+            'event_participant_id' => $participant->id,
+            'notification_delivery_status' => 'queued',
+        ]);
+        Queue::assertPushed(\Modules\Events\Jobs\DeliverEventPassEmail::class, 1);
+    }
+
+    public function test_bulk_invitation_email_creates_a_separate_pass_and_delivery_for_each_invitee(): void
+    {
+        [$organization, $user] = $this->authorizedUser('events.invitations.send');
+        $event = $this->publishedRestrictedEvent($organization, $user);
+        $participants = collect(['first@example.test', 'second@example.test'])->map(fn ($email) => EventParticipant::query()->create([
+            'organization_id' => $organization->id,
+            'event_id' => $event->id,
+            'participant_type' => 'guest',
+            'name' => 'Guest '.str($email)->before('@'),
+            'email' => $email,
+            'status' => 'invited',
+            'invited_by' => $user->id,
+            'invited_at' => now(),
+        ]));
+
+        $this->actingAs($user)
+            ->postJson($this->url($organization, "/api/v1/events/{$event->id}/participants/send-invitations"), [
+                'participant_ids' => $participants->pluck('id')->all(),
+            ])
+            ->assertAccepted()
+            ->assertJsonPath('data.queued', 2)
+            ->assertJsonPath('data.failed', 0);
+
+        $this->assertSame(2, EventPass::query()->where('event_id', $event->id)->count());
+        Queue::assertPushed(\Modules\Events\Jobs\DeliverEventPassEmail::class, 2);
     }
 
     public function test_member_from_another_organization_cannot_be_invited(): void

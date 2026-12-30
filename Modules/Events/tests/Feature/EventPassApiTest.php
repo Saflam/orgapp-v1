@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Crypt;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Permission;
@@ -88,6 +89,13 @@ class EventPassApiTest extends TestCase
         ]);
         $path = 'events/pass-delivery/test-artifact.enc';
         Storage::disk('local')->put($path, Crypt::encryptString('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
+
+        // This test verifies successful delivery while the application is in
+        // testing mode, so explicitly allow its intended recipient.
+        config([
+            'email_delivery.mode' => 'testing',
+            'email_delivery.test_recipients' => ['guest@example.test'],
+        ]);
 
         $job = new DeliverEventPassEmail($pass->id, $path);
         $job->handle();
@@ -298,6 +306,31 @@ class EventPassApiTest extends TestCase
             ->assertSee($event->title)
             ->assertSee('Print / Download PDF')
             ->assertSee('<svg', false);
+    }
+
+    public function test_signed_invitation_link_opens_only_the_matching_active_pass(): void
+    {
+        [$organization, $user] = $this->authorizedUser();
+        $event = $this->event($organization, $user);
+        $participant = $this->participant($organization, $event, 'signed-pass@example.test');
+        $issued = $this->actingAs($user)->postJson(
+            $this->url($organization, "/api/v1/events/{$event->id}/participants/{$participant->id}/pass")
+        )->assertCreated();
+        $passId = (int) $issued->json('data.id');
+
+        $url = URL::temporarySignedRoute('events.public-pass', now()->addDay(), [
+            'organization' => $organization->id,
+            'event' => $event->id,
+            'pass' => $passId,
+        ]);
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee($event->title)
+            ->assertSee('Pass holder')
+            ->assertSee('<svg', false);
+
+        $this->get($url.'&tampered=1')->assertForbidden();
     }
 
     public function test_duplicate_pass_issuance_is_rejected(): void

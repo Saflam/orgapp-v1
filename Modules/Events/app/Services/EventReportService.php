@@ -281,7 +281,7 @@ class EventReportService
                     'category_id' => $event->category_id,
                     'category_name' => $event->category?->name ?? 'Uncategorized',
                     'event_count' => 0,
-                    'events_by_status' => ['draft' => 0, 'published' => 0, 'cancelled' => 0],
+                    'events_by_status' => ['draft' => 0, 'published' => 0, 'completed' => 0, 'cancelled' => 0],
                     'registrations_total' => 0,
                     'registrations_invited' => 0,
                     'registrations_registered' => 0,

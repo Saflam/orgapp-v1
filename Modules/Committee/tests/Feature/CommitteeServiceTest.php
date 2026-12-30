@@ -77,7 +77,7 @@ class CommitteeServiceTest extends TestCase
         ]);
     }
 
-    public function test_temporary_committee_cannot_have_a_term(): void
+    public function test_it_creates_a_term_for_a_temporary_committee(): void
     {
         $organization = $this->createOrganizationWithCommitteeModule();
 
@@ -95,13 +95,14 @@ class CommitteeServiceTest extends TestCase
             name: 'Special Event Committee',
         );
 
-        $this->expectException(\DomainException::class);
-
-        $service->createTerm(
+        $term = $service->createTerm(
             $committee,
             '2026-01-01',
             '2026-03-31',
         );
+
+        $this->assertSame(CommitteeTermStatus::DRAFT, $term->status);
+        $this->assertSame($committee->id, $term->committee_id);
     }
 
     public function test_it_creates_a_term_for_a_recurring_committee(): void
@@ -221,6 +222,57 @@ class CommitteeServiceTest extends TestCase
             committeeTypeId: $typeA->id,
             name: 'Invalid Child Committee',
             parentCommitteeId: $parent->id,
+        );
+    }
+
+    public function test_it_can_update_committee_type_kind_and_parent(): void
+    {
+        $organization = $this->createOrganizationWithCommitteeModule();
+        $firstType = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'General',
+            'code' => 'GENERAL',
+        ]);
+        $secondType = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'Executive',
+            'code' => 'EXECUTIVE',
+        ]);
+
+        $service = app(CommitteeService::class);
+        $parent = $service->createRecurringCommittee($organization->id, $firstType->id, 'Parent');
+        $committee = $service->createTemporaryCommittee($organization->id, $firstType->id, 'Child');
+
+        $updated = $service->updateCommittee(
+            committee: $committee,
+            name: 'Updated Child',
+            committeeTypeId: $secondType->id,
+            kind: CommitteeKind::RECURRING,
+            parentCommitteeId: $parent->id,
+        );
+
+        $this->assertSame('Updated Child', $updated->name);
+        $this->assertSame($secondType->id, $updated->committee_type_id);
+        $this->assertSame(CommitteeKind::RECURRING, $updated->kind);
+        $this->assertSame($parent->id, $updated->parent_committee_id);
+    }
+
+    public function test_committee_cannot_be_its_own_parent(): void
+    {
+        $organization = $this->createOrganizationWithCommitteeModule();
+        $type = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'General',
+            'code' => 'GENERAL',
+        ]);
+        $service = app(CommitteeService::class);
+        $committee = $service->createRecurringCommittee($organization->id, $type->id, 'Committee');
+
+        $this->expectException(\DomainException::class);
+        $service->updateCommittee(
+            committee: $committee,
+            name: 'Committee',
+            parentCommitteeId: $committee->id,
         );
     }
 

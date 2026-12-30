@@ -2,6 +2,8 @@
 
 namespace Modules\Events\Services;
 
+use App\Support\Mail\EmailDeliveryPolicy;
+
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -18,7 +20,9 @@ use Modules\Member\Models\Member;
 
 class EventParticipantService
 {
-    public function __construct(private readonly EventPassService $passes)
+    public function __construct(
+        private readonly EmailDeliveryPolicy $emailDeliveryPolicy,
+    )
     {
     }
 
@@ -137,17 +141,10 @@ class EventParticipantService
                 'invited_at' => now(),
             ]);
 
-            // Organization members receive their individual pass as part of
-            // invitation creation. Audience-group invitations use this same
-            // service, so each selected member gets a separate pass.
-            if ($member) {
-                $this->passes->issue($organization, $lockedEvent, $participant, $inviterId);
-            }
-
+            // Adding an invitee only creates the participant record. Pass
+            // issuance and invitation email delivery are explicit admin actions.
             return $participant->load(['member.user', 'inviter', 'inviteeType', 'pass']);
         });
-
-        $this->notifyParticipant($event, $participant, 'invited');
 
         return $participant;
     }
@@ -263,9 +260,9 @@ class EventParticipantService
 
             // Re-check the cutoff against the locked event row. The event may have
             // been rescheduled after the controller loaded the original model.
-            if (! $lockedEvent->ends_at || ! $lockedEvent->ends_at->isPast()) {
+            if ($lockedEvent->status !== EventStatus::Completed) {
                 throw ValidationException::withMessages([
-                    'participant' => 'A participant can only be marked as a no-show after the event has ended.',
+                    'participant' => 'A participant can only be marked as a no-show after an administrator completes the event.',
                 ]);
             }
 
@@ -350,6 +347,13 @@ class EventParticipantService
         $email = $participant->email ?: $participant->member?->user?->email;
 
         if (! $email) {
+            return;
+        }
+
+        // EventLifecycleNotification implements ShouldQueue. Apply the policy
+        // before queuing so suppressed trial-run mail cannot be delivered later.
+        if (! $this->emailDeliveryPolicy->allows($email)) {
+            $this->emailDeliveryPolicy->logSuppressed($email, 'event-lifecycle-notification');
             return;
         }
 

@@ -8,6 +8,8 @@ use App\Http\Middleware\EnsureOrganizationAccess;
 use Livewire\Livewire;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
+use App\Listeners\EnforceEmailDeliveryPolicy;
 use App\Models\User;
 use Modules\Core\Models\Organization;
 
@@ -28,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, EnforceEmailDeliveryPolicy::class);
+
         // Re-run organization resolution and access checks for Livewire update requests.
         // CurrentOrganization is request-local, so the initial page request's context
         // is not automatically available during subsequent Livewire AJAX requests.

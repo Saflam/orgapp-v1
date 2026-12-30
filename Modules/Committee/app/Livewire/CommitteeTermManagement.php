@@ -122,7 +122,6 @@ class CommitteeTermManagement extends Component
     {
         $organization = $this->organization();
         $committee = Committee::query()->where('organization_id', $organization->id)->with(['terms' => fn ($query) => $query->orderByDesc('start_date')->with(['memberships' => fn ($memberships) => $memberships->where('status', 'active')->where(function ($query): void { $query->whereNull('start_date')->orWhereDate('start_date', '<=', today()); })->where(function ($query): void { $query->whereNull('end_date')->orWhereDate('end_date', '>=', today()); })->with('member.user')])])->whereKey($this->committeeId)->firstOrFail();
-        abort_unless($committee->kind === CommitteeKind::RECURRING, 404);
         return $committee;
     }
 

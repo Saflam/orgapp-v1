@@ -112,10 +112,12 @@ class FinanceReportsSidebarNavigationTest extends TestCase
         }
 
         $reportsGroup = $reportsGroups->item(0);
+        
         file_put_contents(
             storage_path('logs/finance-sidebar-test.html'),
             $response->getContent()
         );
+        
         $financeAncestors = $xpath->query(
             'ancestor::details[summary//span[normalize-space(.)="Finance"]]',
             $reportsGroup

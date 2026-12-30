@@ -153,6 +153,90 @@ class CommitteeApiTest extends TestCase
             ->assertJsonPath('data.name', '2026 Executive Committee');
     }
 
+    public function test_it_can_update_a_committee_name_and_type(): void
+    {
+        $organization = Organization::factory()->create();
+
+        app(OrganizationModuleService::class)->enable(
+            organization: $organization,
+            module: 'Committee'
+        );
+
+        $originalType = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'General Committee',
+            'code' => 'general',
+        ]);
+        $updatedType = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'Executive Committee',
+            'code' => 'executive',
+        ]);
+
+        $committee = app(CommitteeService::class)->createRecurringCommittee(
+            organizationId: $organization->id,
+            committeeTypeId: $originalType->id,
+            name: 'Old committee name',
+        );
+
+        $response = $this->putJson(
+            "/api/v1/organizations/{$organization->id}/committees/{$committee->id}",
+            [
+                'committee_type_id' => $updatedType->id,
+                'name' => 'Updated committee name',
+            ]
+        );
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('data.committee_type_id', $updatedType->id)
+            ->assertJsonPath('data.name', 'Updated committee name');
+
+        $this->assertDatabaseHas('committees', [
+            'id' => $committee->id,
+            'committee_type_id' => $updatedType->id,
+            'name' => 'Updated committee name',
+        ]);
+    }
+
+    public function test_it_cannot_change_a_committee_to_a_type_from_another_organization(): void
+    {
+        $organization = Organization::factory()->create();
+        $otherOrganization = Organization::factory()->create();
+
+        app(OrganizationModuleService::class)->enable(
+            organization: $organization,
+            module: 'Committee'
+        );
+
+        $type = CommitteeType::create([
+            'organization_id' => $organization->id,
+            'name' => 'General Committee',
+            'code' => 'general',
+        ]);
+        $foreignType = CommitteeType::create([
+            'organization_id' => $otherOrganization->id,
+            'name' => 'Foreign Committee',
+            'code' => 'foreign',
+        ]);
+
+        $committee = app(CommitteeService::class)->createRecurringCommittee(
+            organizationId: $organization->id,
+            committeeTypeId: $type->id,
+            name: 'Existing committee',
+        );
+
+        $response = $this->putJson(
+            "/api/v1/organizations/{$organization->id}/committees/{$committee->id}",
+            [
+                'committee_type_id' => $foreignType->id,
+                'name' => 'Attempted update',
+            ]
+        );
+
+        $response->assertStatus(422);
+    }
+
     public function test_it_rejects_committee_creation_when_module_is_disabled(): void
     {
         $organization = Organization::factory()->create();

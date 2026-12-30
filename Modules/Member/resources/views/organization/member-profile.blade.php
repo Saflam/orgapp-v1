@@ -379,7 +379,7 @@
     @foreach($spouses as $spouse)
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
             <div class="flex items-center gap-3"><div class="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 font-bold" style="color:var(--org-primary)">{{ mb_substr($spouse->user?->name ?? "S",0,1) }}</div><div><p class="font-semibold">{{ $spouse->user?->name ?? "Spouse" }}</p><p class="text-sm text-slate-500">Spouse</p></div></div>
-            <form method="post" action="{{ route('organization.member.spouses.disconnect', $spouse->id) }}" onsubmit="return confirm('Disconnect this spouse relationship?')">@csrf<button class="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700">Disconnect</button></form>
+
         </div>
     @endforeach
     @forelse($dependants as $dependant)
@@ -565,11 +565,32 @@
         <div><h2 class="text-lg font-bold text-slate-950">Unit transfer</h2><p class="mt-1 text-sm text-slate-500">Request to move your membership to another unit. Both units must approve the request.</p></div>
         <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">Current unit: {{ $currentUnit?->name ?? 'Not assigned' }}</span>
     </div>
-    @if($errors->has('unit_transfer'))<p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ $errors->first('unit_transfer') }}</p>@endif
-    @if(!$currentUnit)
-        <p class="mt-4 text-sm text-amber-700">A unit transfer cannot be requested because your current unit is not assigned.</p>
+    @if($activeUnitTransfer)
+        <div role="status" aria-live="polite" class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <div class="flex items-start gap-3">
+                <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.485 2.495a1.75 1.75 0 0 1 3.03 0l6.15 10.65A1.75 1.75 0 0 1 16.15 15.75H3.85a1.75 1.75 0 0 1-1.515-2.605l6.15-10.65ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm0 7.25a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h3 class="text-sm font-bold text-amber-900">Your unit transfer request is in progress</h3>
+                    @if((int) $activeUnitTransfer->member_id === (int) $member->id)
+                        <p class="mt-1 text-sm text-amber-900">Your membership transfer from <strong>{{ $activeUnitTransfer->fromUnit?->name ?? 'Current unit' }}</strong> to <strong>{{ $activeUnitTransfer->toUnit?->name ?? 'the selected unit' }}</strong> is being processed.</p>
+                    @else
+                        <p class="mt-1 text-sm text-amber-900">You are included in a unit transfer request from <strong>{{ $activeUnitTransfer->fromUnit?->name ?? 'Current unit' }}</strong> to <strong>{{ $activeUnitTransfer->toUnit?->name ?? 'the selected unit' }}</strong>.</p>
+                    @endif
+                    <p class="mt-1 text-xs text-amber-800">Status: <strong>{{ ucfirst($activeUnitTransfer->status->value) }}</strong>
+                        @if($activeUnitTransfer->submitted_at)<span aria-hidden="true">&middot;</span> Requested {{ $activeUnitTransfer->submitted_at->format('d M Y, h:i A') }}@endif
+                    </p>
+                    <p class="mt-2 text-xs font-medium text-amber-900">You cannot submit another unit transfer request until this request is completed, rejected, or cancelled.</p>
+                </div>
+            </div>
+        </div>
     @else
-        <form method="POST" action="{{ route('organization.member.unit-transfer-requests.store') }}" class="mt-4 grid gap-4 sm:grid-cols-2">
+        @if($errors->has('unit_transfer'))<p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ $errors->first('unit_transfer') }}</p>@endif
+        @if(!$currentUnit)
+            <p class="mt-4 text-sm text-amber-700">A unit transfer cannot be requested because your current unit is not assigned.</p>
+        @else
+            <form method="POST" action="{{ route('organization.member.unit-transfer-requests.store') }}" class="mt-4 grid gap-4 sm:grid-cols-2">
             @csrf
             <div><label for="self-transfer-target-unit" class="mb-1 block text-sm font-semibold text-slate-700">Destination unit</label>
                 <select id="self-transfer-target-unit" name="target_unit_id" required class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
@@ -586,7 +607,8 @@
                 <input type="hidden" name="spouse_included" value="0">
             @endif
             <div class="sm:col-span-2"><button type="submit" class="inline-flex items-center rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm" style="background:var(--org-primary)">Request Unit Transfer</button></div>
-        </form>
+            </form>
+        @endif
     @endif
 </section>
 

@@ -153,40 +153,6 @@ class SpouseRelationshipRequestController extends Controller
         return redirect()->back()->with('status', 'Pending spouse request cancelled. You can submit a corrected request.');
     }
 
-    public function disconnect(
-        Request $request,
-        int $memberId,
-        CurrentOrganization $currentOrganization,
-    ): RedirectResponse {
-        $organization = $currentOrganization->get();
-        $member = Member::query()
-            ->where('organization_id', $organization->id)
-            ->where('user_id', $request->user()->id)
-            ->firstOrFail();
-
-        $relationship = MemberRelationship::query()
-            ->where('relationship_type', 'spouse')
-            ->whereNull('ended_at')
-            ->where(function ($query) use ($member, $memberId): void {
-                $query->where('member_id', $member->id)->where('related_member_id', $memberId)
-                    ->orWhere('member_id', $memberId)->where('related_member_id', $member->id);
-            })
-            ->firstOrFail();
-
-        DB::transaction(function () use ($member, $memberId): void {
-            MemberRelationship::query()
-                ->where('relationship_type', 'spouse')
-                ->whereNull('ended_at')
-                ->where(function ($query) use ($member, $memberId): void {
-                    $query->where('member_id', $member->id)->where('related_member_id', $memberId)
-                        ->orWhere('member_id', $memberId)->where('related_member_id', $member->id);
-                })
-                ->update(['ended_at' => now()->toDateString()]);
-        });
-
-        return redirect()->route('organization.member.profile')->with('status', 'Spouse relationship disconnected.');
-    }
-
     private function ensureNoActiveSpouse(int $memberId): void
     {
         $hasSpouse = MemberRelationship::query()

@@ -1,6 +1,18 @@
 @component('core::layouts.organization-admin', ['layoutOrganization' => $organization])
-<div class="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-    <div class="flex flex-wrap items-center justify-between gap-4">
+<style>
+    /* Give the admin member profile more room without changing other admin pages. */
+    main.container:has(#member-profile-page) {
+        width: 100% !important;
+        max-width: 1600px !important;
+    }
+    @media (min-width: 1024px) {
+        #member-profile-layout-grid {
+            grid-template-columns: 190px minmax(0, 1fr) !important;
+        }
+    }
+</style>
+<div id="member-profile-page" class="mx-auto flex w-full max-w-none flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="order-0 flex flex-wrap items-center justify-between gap-4">
         <div>
             <a href="{{ route('member.directory') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900">&larr; Back to members</a>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">Member profile</h1>
@@ -18,7 +30,7 @@
     </div>
 
     @if($pendingUnitTransfer)
-        <section role="status" aria-live="polite" class="rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
+        <section role="status" aria-live="polite" class="order-1 rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
             <div class="flex items-start gap-3">
                 <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -44,7 +56,7 @@
         </section>
     @endif
 
-    <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section class="order-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-col gap-5 border-b border-slate-100 p-6 sm:flex-row sm:items-center">
             @if($profilePhotoUrl)
                 <img src="{{ $profilePhotoUrl }}" alt="Profile photo of {{ $memberRecord->user?->name }}" class="h-24 w-24 rounded-full object-cover ring-4 ring-slate-100">
@@ -60,14 +72,76 @@
                 </div>
             </div>
         </div>
-        <nav aria-label="Member profile sections" class="flex gap-2 overflow-x-auto border-b border-slate-200 px-4 py-3 sm:px-6">
-            @foreach(['overview'=>'Overview','personal-details'=>'Personal Details','documents'=>'Documents','membership'=>'Membership','payments'=>'Payments','family'=>'Family'] as $target=>$label)
-                <a href="#{{ $target }}" class="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900">{{ $label }}</a>
-            @endforeach
-        </nav>
     </section>
 
-    <section id="overview" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div id="member-profile-layout-grid" class="order-3 grid w-full min-w-0 grid-cols-1 gap-6 lg:items-start">
+        <aside class="lg:sticky lg:top-6 lg:self-start">
+            <nav id="member-profile-section-nav" aria-label="Member profile sections" class="hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm lg:block">
+                <p class="px-3 pb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Profile sections</p>
+                <div class="space-y-1">
+                    <p class="px-3 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Member information</p>
+                    @foreach([
+                        'overview'=>'Overview',
+                        'personal-details'=>'Personal Details',
+                        'family'=>'Family',
+                    ] as $target=>$label)
+                        <a data-profile-section-link href="#{{ $target }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">{{ $label }}</a>
+                    @endforeach
+                    <p class="px-3 pt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Membership &amp; finance</p>
+                    @foreach([
+                        'membership'=>'Membership',
+                        'documents'=>'Documents',
+                        'payments'=>'Payments',
+                        'membership-application'=>'Applications',
+                    ] as $target=>$label)
+                        <a data-profile-section-link href="#{{ $target }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">{{ $label }}</a>
+                    @endforeach
+                    @if(count($moduleSections) > 0)
+                        <p class="px-3 pt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Organization modules</p>
+                        @foreach($moduleSections as $section)
+                            @php $moduleSectionId = 'module-'.\Illuminate\Support\Str::slug($section['module'] ?? $section['title']); @endphp
+                            <a data-profile-section-link href="#{{ $moduleSectionId }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">{{ $section['title'] }}</a>
+                        @endforeach
+                    @endif
+                    <p class="px-3 pt-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Administration</p>
+                    <a data-profile-section-link href="#admin-notes" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Admin Notes</a>
+                    @if($unitTransferHistory->isNotEmpty())
+                        <a data-profile-section-link href="#unit-transfer-history" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">Unit Transfer History</a>
+                    @endif
+                </div>
+            </nav>
+            <div class="lg:hidden">
+                <label for="member-profile-section-select" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Jump to section</label>
+                <select id="member-profile-section-select" class="block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-medium text-slate-700 shadow-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600">
+                    <optgroup label="Member information">
+                        <option value="overview">Overview</option>
+                        <option value="personal-details">Personal Details</option>
+                        <option value="family">Family</option>
+                    </optgroup>
+                    <optgroup label="Membership &amp; finance">
+                        <option value="membership">Membership</option>
+                        <option value="documents">Documents</option>
+                        <option value="payments">Payments</option>
+                        <option value="membership-application">Applications</option>
+                    </optgroup>
+                    @if(count($moduleSections) > 0)
+                        <optgroup label="Organization modules">
+                            @foreach($moduleSections as $section)
+                                @php $moduleSectionId = 'module-'.\Illuminate\Support\Str::slug($section['module'] ?? $section['title']); @endphp
+                                <option value="{{ $moduleSectionId }}">{{ $section['title'] }}</option>
+                            @endforeach
+                        </optgroup>
+                    @endif
+                    <optgroup label="Administration">
+                        <option value="admin-notes">Admin Notes</option>
+                        @if($unitTransferHistory->isNotEmpty())<option value="unit-transfer-history">Unit Transfer History</option>@endif
+                    </optgroup>
+                </select>
+            </div>
+        </aside>
+        <div id="member-profile-section-content" class="min-w-0 space-y-6">
+
+    <section id="overview" class="order-4 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-bold text-slate-900">Overview</h3>
         <div class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             @foreach(['Membership ID'=>$memberRecord->display_membership_number ?: 'Not assigned','Unit'=>$memberRecord->unit?->name ?: 'Not assigned','Date joined'=>$memberRecord->joined_at?->format('d M Y') ?: 'Not recorded','Account name'=>$memberRecord->user?->name ?: 'Not recorded','Email'=>$memberRecord->user?->email ?: 'Not provided','Phone'=>$memberRecord->user?->phone ?: 'Not provided'] as $label=>$value)
@@ -76,7 +150,7 @@
         </div>
     </section>
 
-    <section id="personal-details" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="personal-details" class="order-5 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-bold text-slate-900">Personal Details</h3>
         @php
             $details = $memberRecord->user?->details;
@@ -127,7 +201,7 @@
         @endforelse
     </section>
 
-    <section id="documents" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="documents" class="order-8 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-bold text-slate-900">Identity Documents</h3>
         <p class="mt-1 text-sm text-slate-500">Identification proofs are private and available only to administrators authorized to view this member profile.</p>
         <div class="mt-4 space-y-3">
@@ -168,7 +242,7 @@
         </div>
     </section>
 
-    <section id="membership" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="membership" class="order-7 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h3 class="text-base font-bold text-slate-900">Membership Details</h3>
@@ -232,7 +306,7 @@
         </div>
     </section>
 
-    <section id="payments" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="payments" class="order-9 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div><h3 class="text-base font-bold text-slate-900">Payments</h3><p class="mt-1 text-sm text-slate-500">Payment obligations, outstanding balances and collection history.</p></div>
             @if($canManagePayments && $paymentItems->isNotEmpty())
@@ -356,7 +430,7 @@
         @endif
     </section>
 
-    <section id="family" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="family" class="order-6 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h3 class="text-base font-bold text-slate-900">Family</h3>
@@ -397,6 +471,12 @@
                     <a href="{{ route('member.profile', $activeSpouse->id) }}" class="inline-flex items-center rounded-lg border border-emerald-700 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
                         View profile
                     </a>
+                    @if($canEdit)
+                        <form method="POST" action="{{ route('member.profile.spouses.disconnect', ['member' => $memberRecord->id, 'spouse' => $activeSpouse->id]) }}" onsubmit="return confirm('Disconnect this spouse relationship? This will end the relationship for both members.');">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Disconnect</button>
+                        </form>
+                    @endif
                 </div>
             </div>
         @endif
@@ -541,7 +621,7 @@
         @endif
     </script>
 
-    <section id="membership-application" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="membership-application" class="order-10 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 class="text-base font-bold text-slate-900">Membership Application</h3>
         @forelse($applications as $application)
             <article class="mt-4 rounded-xl border border-slate-200 p-4">
@@ -573,7 +653,7 @@
     </section>
 
     @foreach($moduleSections as $section)
-        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="module-{{ \Illuminate\Support\Str::slug($section['module'] ?? $section['title']) }}" class="order-10 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <h3 class="text-base font-bold text-slate-900">{{ $section['title'] }}</h3>
                 @if($canEdit && !empty($section['edit_view']))
@@ -606,7 +686,7 @@
         </section>
     @endforeach
 
-    <section id="admin-notes" class="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="admin-notes" class="order-11 scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div><h3 class="text-base font-bold text-slate-900">Admin Notes</h3><p class="mt-1 text-sm text-slate-500">Internal notes visible to administrators authorized to view this member profile.</p></div>
             @if($canEdit)<span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">Internal · not visible to members</span>@endif
@@ -629,5 +709,204 @@
             @endforelse
         </div>
     </section>
+
+    @if($unitTransferHistory->isNotEmpty())
+        <section id="unit-transfer-history" class="order-4 scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Unit Transfer History</h2>
+                    <p class="mt-1 text-sm text-slate-500">All unit transfer requests associated with this member, including joint spouse transfers.</p>
+                </div>
+                <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{ $unitTransferHistory->count() }} {{ \Illuminate\Support\Str::plural('record', $unitTransferHistory->count()) }}</span>
+            </div>
+
+            <div class="mt-5 space-y-4">
+                @foreach($unitTransferHistory as $transfer)
+                    @php
+                        $transferStatus = $transfer->status->value;
+                        $statusClasses = match ($transferStatus) {
+                            'completed' => 'bg-emerald-50 text-emerald-800',
+                            'approved' => 'bg-blue-50 text-blue-800',
+                            'rejected' => 'bg-red-50 text-red-800',
+                            'cancelled' => 'bg-slate-100 text-slate-700',
+                            'submitted' => 'bg-amber-50 text-amber-800',
+                            default => 'bg-slate-100 text-slate-700',
+                        };
+                        $memberWasRequester = (int) $transfer->member_id === (int) $memberRecord->id;
+                    @endphp
+                    <article class="rounded-xl border border-slate-200 p-4" wire:key="admin-member-transfer-history-{{ $transfer->id }}">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="font-semibold text-slate-900">{{ $transfer->fromUnit?->name ?? 'Unknown unit' }} <span class="px-1 text-slate-400">&rarr;</span> {{ $transfer->toUnit?->name ?? 'Unknown unit' }}</p>
+                                <p class="mt-1 text-xs text-slate-500">
+                                    Requested {{ ($transfer->submitted_at ?? $transfer->created_at)?->format('d M Y, h:i A') ?? 'Date not recorded' }}
+                                    @unless($memberWasRequester)
+                                        <span aria-hidden="true">&middot;</span> Member included as spouse
+                                    @endunless
+                                </p>
+                            </div>
+                            <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusClasses }}">{{ ucfirst($transferStatus) }}</span>
+                        </div>
+
+                        <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div>
+                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Requested by</dt>
+                                <dd class="mt-1 text-sm text-slate-800">{{ $transfer->member?->user?->name ?? 'Unknown member' }}</dd>
+                            </div>
+                            @if($transfer->spouse_included && $transfer->spouse)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Spouse included</dt>
+                                    <dd class="mt-1 text-sm text-slate-800">{{ $transfer->spouse->user?->name ?? 'Member #'.$transfer->spouse_member_id }}</dd>
+                                </div>
+                            @endif
+                            @if($transfer->completed_at)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-400">Transfer completed</dt>
+                                    <dd class="mt-1 text-sm text-slate-800">{{ $transfer->completed_at->format('d M Y, h:i A') }}</dd>
+                                </div>
+                            @endif
+                        </dl>
+
+                        @if($transfer->approvals->isNotEmpty())
+                            <div class="mt-4 border-t border-slate-100 pt-3">
+                                <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Unit approvals</h3>
+                                <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                                    @foreach($transfer->approvals->sortBy(fn ($approval) => $approval->side->value === 'outgoing' ? 0 : 1) as $approval)
+                                        <div class="rounded-lg bg-slate-50 p-3">
+                                            <p class="text-sm font-semibold text-slate-800">{{ ucfirst($approval->side->value) }} unit — {{ $approval->unit?->name ?? 'Unknown unit' }}</p>
+                                            <p class="mt-1 text-xs text-slate-600">
+                                                {{ ucfirst($approval->status->value) }}
+                                                @if($approval->decidedBy)
+                                                    by {{ $approval->decidedBy->name }}
+                                                @endif
+                                                @if($approval->decided_at)
+                                                    <span aria-hidden="true">&middot;</span> {{ $approval->decided_at->format('d M Y, h:i A') }}
+                                                @endif
+                                            </p>
+                                            @if($approval->reason)
+                                                <p class="mt-1 whitespace-pre-line text-xs text-slate-600">Reason: {{ $approval->reason }}</p>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
+                        @if($transfer->status->value === 'rejected')
+                            <div class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                                <span class="font-semibold">Rejected</span>
+                                @if($transfer->rejectedBy)
+                                    by {{ $transfer->rejectedBy->name }}
+                                @endif
+                                @if($transfer->rejected_at)
+                                    on {{ $transfer->rejected_at->format('d M Y, h:i A') }}
+                                @endif
+                                @if($transfer->rejection_reason)
+                                    <p class="mt-1">Reason: {{ $transfer->rejection_reason }}</p>
+                                @endif
+                            </div>
+                        @elseif($transfer->status->value === 'cancelled')
+                            <p class="mt-3 text-xs text-slate-600">
+                                Cancelled
+                                @if($transfer->cancelledBy)
+                                    by {{ $transfer->cancelledBy->name }}
+                                @endif
+                                @if($transfer->cancelled_at)
+                                    on {{ $transfer->cancelled_at->format('d M Y, h:i A') }}
+                                @endif
+                            </p>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+        </div>
+    </div>
+
+    <button id="member-profile-scroll-top" type="button" aria-label="Scroll to top" title="Back to top" class="fixed bottom-6 right-6 z-40 hidden h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-xl font-bold text-white shadow-lg transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })">
+        <span aria-hidden="true">↑</span>
+    </button>
 </div>
+
+<script>
+    (() => {
+        const nav = document.getElementById('member-profile-section-nav');
+        const links = nav ? Array.from(nav.querySelectorAll('[data-profile-section-link]')) : [];
+        const mobileSelect = document.getElementById('member-profile-section-select');
+        const sectionIds = [
+            ...links.map(link => decodeURIComponent(link.hash.slice(1))),
+            ...(mobileSelect ? Array.from(mobileSelect.options).map(option => option.value) : [])
+        ];
+        const sections = [...new Set(sectionIds)]
+            .map(id => document.getElementById(id))
+            .filter(Boolean);
+        const topButton = document.getElementById('member-profile-scroll-top');
+
+        const navigateToSection = (id, updateHash = true) => {
+            const target = document.getElementById(id);
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (updateHash) history.replaceState(null, '', `#${encodeURIComponent(id)}`);
+            if (mobileSelect) mobileSelect.value = id;
+            setActiveLink(id);
+        };
+
+        const setActiveLink = (activeId) => {
+            links.forEach(link => {
+                const active = decodeURIComponent(link.hash.slice(1)) === activeId;
+                link.classList.toggle('bg-emerald-700', active);
+                link.classList.toggle('text-white', active);
+                link.classList.toggle('text-slate-600', !active);
+                link.classList.toggle('hover:bg-slate-100', !active);
+                if (active) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            });
+            if (mobileSelect && Array.from(mobileSelect.options).some(option => option.value === activeId)) {
+                mobileSelect.value = activeId;
+            }
+        };
+
+        links.forEach(link => {
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                navigateToSection(decodeURIComponent(link.hash.slice(1)));
+            });
+        });
+
+        if (mobileSelect) {
+            mobileSelect.addEventListener('change', () => navigateToSection(mobileSelect.value));
+        }
+
+        if ('IntersectionObserver' in window && sections.length) {
+            const observer = new IntersectionObserver(entries => {
+                const visible = entries.filter(entry => entry.isIntersecting)
+                    .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+                if (visible) setActiveLink(visible.target.id);
+            }, { rootMargin: '-110px 0px -65% 0px', threshold: [0, 0.1, 0.3] });
+            sections.forEach(section => observer.observe(section));
+        }
+
+        const updateTopButton = () => {
+            if (!topButton) return;
+            const visible = window.scrollY > 500;
+            topButton.classList.toggle('hidden', !visible);
+            topButton.classList.toggle('flex', visible);
+        };
+        window.addEventListener('scroll', updateTopButton, { passive: true });
+        updateTopButton();
+
+        if (window.location.hash) {
+            const initialId = decodeURIComponent(window.location.hash.slice(1));
+            const target = document.getElementById(initialId);
+            if (target) window.setTimeout(() => {
+                target.scrollIntoView({ block: 'start' });
+                setActiveLink(initialId);
+            }, 100);
+        } else if (sections.length) {
+            setActiveLink(sections[0].id);
+        }
+    })();
+</script>
 @endcomponent

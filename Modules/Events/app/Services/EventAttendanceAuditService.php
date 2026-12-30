@@ -26,7 +26,8 @@ class EventAttendanceAuditService
             ->with([
                 'scanner:id,name,email',
                 'pass:id,event_id,event_participant_id,capacity,status',
-                'pass.participant:id,name,participant_type,email',
+                'pass.participant:id,name,participant_type,email,member_id',
+                'pass.participant.member.unit:id,name',
                 'attendee:id,name,category,status',
             ]);
 

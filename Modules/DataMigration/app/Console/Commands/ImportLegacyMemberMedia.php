@@ -185,7 +185,14 @@ class ImportLegacyMemberMedia extends Command
             }
 
             $this->counts['identification_documents_found']++;
-            $type = IdentificationType::query()->where('code', $document['type'])->first();
+            // Legacy Saradhi uses "civil_id", while Saflivo generates the
+            // identification type slug "civil-id". Keep the legacy field
+            // mapping semantic and resolve it to Saflivo's canonical slug.
+            $identificationTypeCode = $document['type'] === 'civil_id'
+                ? 'civil-id'
+                : $document['type'];
+
+            $type = IdentificationType::query()->where('code', $identificationTypeCode)->first();
             if (! $type) {
                 $this->recordIssue('member_details', $userId, 'identification_type_missing', "Saflivo identification type [{$document['type']}] is missing.", ['field' => $field]);
                 $this->counts['failed']++;

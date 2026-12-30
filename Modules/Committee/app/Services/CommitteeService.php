@@ -99,12 +99,6 @@ class CommitteeService
             $committee->organization_id
         );
 
-        if ($committee->kind !== CommitteeKind::RECURRING) {
-            throw new \DomainException(
-                'Only recurring committees can have terms.'
-            );
-        }
-
         if ($startDate >= $endDate) {
             throw new \InvalidArgumentException(
                 'The term start date must be before the end date.'
@@ -128,23 +122,81 @@ class CommitteeService
     public function updateCommittee(
         Committee $committee,
         string $name,
+        ?int $committeeTypeId = null,
+        ?CommitteeKind $kind = null,
         ?int $unitId = null,
         ?int $parentCommitteeId = null,
     ): Committee {
+        $committeeTypeId ??= (int) $committee->committee_type_id;
+        $kind ??= $committee->kind;
+
+        if ($parentCommitteeId !== null && $parentCommitteeId === (int) $committee->id) {
+            throw new \DomainException('A committee cannot be its own parent.');
+        }
+
+        if ($parentCommitteeId !== null) {
+            $parent = Committee::query()
+                ->where('organization_id', $committee->organization_id)
+                ->whereKey($parentCommitteeId)
+                ->first();
+
+            if (! $parent) {
+                throw new \DomainException('The parent committee does not belong to the organization.');
+            }
+
+            // Prevent moving a committee beneath one of its descendants.
+            $descendantIds = $this->descendantCommitteeIds($committee);
+            if (in_array($parentCommitteeId, $descendantIds, true)) {
+                throw new \DomainException('A committee cannot be placed under one of its own descendants.');
+            }
+        }
+
+        if ($kind === CommitteeKind::TEMPORARY && $committee->terms()->exists()) {
+            throw new \DomainException('A committee with existing terms cannot be changed to a temporary committee.');
+        }
+
         $this->ensureOrganizationConsistency(
             organizationId: $committee->organization_id,
-            committeeTypeId: $committee->committee_type_id,
+            committeeTypeId: $committeeTypeId,
             unitId: $unitId,
             parentCommitteeId: $parentCommitteeId,
         );
 
         $committee->update([
             'name' => $name,
+            'committee_type_id' => $committeeTypeId,
+            'kind' => $kind,
             'unit_id' => $unitId,
             'parent_committee_id' => $parentCommitteeId,
         ]);
 
         return $committee->refresh();
+    }
+
+    /** @return array<int, int> */
+    private function descendantCommitteeIds(Committee $committee): array
+    {
+        $ids = [];
+        $frontier = [$committee->id];
+
+        while ($frontier !== []) {
+            $children = Committee::query()
+                ->where('organization_id', $committee->organization_id)
+                ->whereIn('parent_committee_id', $frontier)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $newIds = array_values(array_diff($children, $ids));
+            if ($newIds === []) {
+                break;
+            }
+
+            $ids = array_merge($ids, $newIds);
+            $frontier = $newIds;
+        }
+
+        return $ids;
     }
 
     public function archiveCommittee(Committee $committee): Committee

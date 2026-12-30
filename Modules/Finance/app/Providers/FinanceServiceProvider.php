@@ -122,6 +122,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▤',
                     ],
 
@@ -134,6 +135,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▦',
                     ],
 
@@ -146,6 +148,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '％',
                     ],
 
@@ -163,6 +166,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '⇄',
                     ],
 
@@ -177,6 +181,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '♙',
                     ],
 
@@ -189,6 +194,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▤',
                     ],
 
@@ -202,6 +208,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         ],
                         'group' => 'Finance',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '⇄',
                         'unit_scoped' => true,
                     ],
@@ -216,6 +223,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         'group' => 'Finance',
                         'subgroup' => 'Reports',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▦',
                     ],
 
@@ -228,6 +236,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         'group' => 'Finance',
                         'subgroup' => 'Reports',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▤',
                     ],
 
@@ -240,6 +249,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         'group' => 'Finance',
                         'subgroup' => 'Reports',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '▦',
                     ],
 
@@ -252,6 +262,7 @@ class FinanceServiceProvider extends ModuleServiceProvider
                         'group' => 'Finance',
                         'subgroup' => 'Reports',
                         'group_order' => 40,
+                        'unit_scoped' => true,
                         'icon' => '⇄',
                     ],
                 ]);

@@ -46,7 +46,9 @@ class EventNotificationQueueTest extends TestCase
         // it is not independently queued with the bearer QR contents.
         $notification = new EventPassIssuedNotification(
             $event = new Event(['title' => 'Pass Queue Test']),
-            '<svg></svg>'
+            '<svg></svg>',
+            'https://example.test/events/public-pass/1/2/3?signature=test',
+            'Test Invitee',
         );
         $this->assertNotInstanceOf(ShouldQueue::class, $notification);
     }

@@ -38,6 +38,8 @@ class Event extends Model
         'thumbnail_image_path',
         'published_at',
         'cancelled_at',
+        'completed_at',
+        'completed_by',
     ];
 
     protected function casts(): array
@@ -47,6 +49,7 @@ class Event extends Model
             'ends_at' => 'immutable_datetime',
             'published_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'completed_at' => 'immutable_datetime',
             'scope' => EventScope::class,
             'visibility' => EventVisibility::class,
             'status' => EventStatus::class,
@@ -78,6 +81,11 @@ class Event extends Model
         return $this->belongsTo(\App\Models\User::class, 'created_by');
     }
 
+    public function completer(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'completed_by');
+    }
+
     public function scopeForOrganization(Builder $query, int|string $organizationId): Builder
     {
         return $query->where('organization_id', $organizationId);
@@ -94,12 +102,12 @@ class Event extends Model
             return 'cancelled';
         }
 
-        if ($this->status !== EventStatus::Published) {
-            return 'draft';
+        if ($this->status === EventStatus::Completed) {
+            return 'completed';
         }
 
-        if ($this->ends_at !== null && $this->ends_at->isPast()) {
-            return 'completed';
+        if ($this->status !== EventStatus::Published) {
+            return 'draft';
         }
 
         if ($this->starts_at !== null && $this->starts_at->isPast()) {

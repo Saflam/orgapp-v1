@@ -96,9 +96,11 @@ class FinanceJournalManagement extends Component
         $this->lines[] = $this->emptyLine();
     }
 
-    public function updatedLines(mixed $value, string $key): void
+    public function updatedLines(mixed $value, ?string $key = null): void
     {
-        if (str_ends_with($key, '.cost_center_type')) {
+        // Livewire passes a null key when the entire lines array is updated,
+        // and a property path when an individual nested field is updated.
+        if ($key !== null && str_ends_with($key, '.cost_center_type')) {
             $index = (int) explode('.', $key, 2)[0];
 
             if (isset($this->lines[$index])) {

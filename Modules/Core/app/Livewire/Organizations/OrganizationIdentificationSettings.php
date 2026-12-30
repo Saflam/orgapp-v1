@@ -31,17 +31,15 @@ class OrganizationIdentificationSettings extends Component
         CurrentOrganization $currentOrganization,
         AuthorizationService $authorization,
         OrganizationIdentificationService $identifications,
+        ?Organization $organization = null,
     ): void {
-        // Livewire may supply an empty Organization model when this tenant
-        // route has no {organization} parameter. Prefer it only when it is persisted.
-        /*
+        // System-admin routes provide {organization} directly and do not
+        // establish tenant context. Tenant routes resolve it via middleware.
         $this->organization = ($organization instanceof Organization
             && $organization->exists
             && $organization->id !== null)
                 ? $organization
                 : $currentOrganization->get();
-        */
-        $this->organization = $currentOrganization->get();
 
         $this->ensureCanManage($authorization);
         $this->loadSettings($identifications);

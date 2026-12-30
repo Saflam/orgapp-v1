@@ -48,6 +48,8 @@ Route::middleware(['auth', 'organization', 'organization.access'])
             ->whereNumber('member')->middleware('module:Member')->name('member.profile.spouses.invite');
         Route::post('/organization/members/{member}/spouses/request-existing', [AdminSpouseManagementController::class, 'requestExisting'])
             ->whereNumber('member')->middleware('module:Member')->name('member.profile.spouses.request-existing');
+        Route::post('/organization/members/{member}/spouses/{spouse}/disconnect', [AdminMemberProfileController::class, 'disconnectSpouse'])
+            ->whereNumber('member')->whereNumber('spouse')->middleware('module:Member')->name('member.profile.spouses.disconnect');
         Route::get('/organization/members/{member}/dependants/{dependant}/photo', [AdminMemberProfileController::class, 'dependantPhoto'])
             ->whereNumber('member')
             ->whereNumber('dependant')
@@ -132,9 +134,6 @@ Route::middleware(['auth', 'organization', 'organization.access', 'module:Member
         Route::post('/member/profile/spouse-requests/{spouseRequest}/respond', [SpouseRelationshipRequestController::class, 'respond'])
             ->whereNumber('spouseRequest')
             ->name('organization.member.spouse-requests.respond');
-        Route::post('/member/profile/spouses/{memberId}/disconnect', [SpouseRelationshipRequestController::class, 'disconnect'])
-            ->whereNumber('memberId')
-            ->name('organization.member.spouses.disconnect');
         Route::get('/member/id-card', [MemberPortalController::class, 'idCard'])
             ->name('organization.member.id-card');
 

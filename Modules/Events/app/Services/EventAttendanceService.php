@@ -53,6 +53,10 @@ class EventAttendanceService
                 abort(403, 'You are not assigned to scan passes for this event.');
             }
 
+            if ($pass->event->status === EventStatus::Completed) {
+                throw ValidationException::withMessages(['event' => 'Attendance is locked because this event has been completed.']);
+            }
+
             $isExitFromCancelledEvent = $action === 'exit'
                 && $pass->event->status === EventStatus::Cancelled
                 && (int) $pass->current_inside > 0;
@@ -62,11 +66,7 @@ class EventAttendanceService
             }
 
             if ($pass->event->status !== EventStatus::Published && ! $isExitFromCancelledEvent) {
-                throw ValidationException::withMessages(['event' => 'Attendance can only be recorded for a published event, except exits for occupants already inside a cancelled event.']);
-            }
-
-            if ($action === 'entry' && $pass->event->ends_at?->isPast()) {
-                throw ValidationException::withMessages(['event' => 'New entries are closed because the event has ended.']);
+                throw ValidationException::withMessages(['event' => 'Attendance is available only for published events.']);
             }
 
             if (in_array($pass->participant->status, ['cancelled', 'declined'], true)) {

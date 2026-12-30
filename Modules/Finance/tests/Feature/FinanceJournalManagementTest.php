@@ -67,6 +67,30 @@ class FinanceJournalManagementTest extends TestCase
         );
     }
 
+    public function test_updating_the_entire_lines_array_does_not_require_a_nested_property_key(): void
+    {
+        $user = $this->authorizeUser(['finance.journal.view', 'finance.journal.post']);
+
+        $this->journalScreen($user)
+            ->set('lines', [
+                [
+                    'finance_account_id' => $this->cash->id,
+                    'debit' => '100.0000',
+                    'credit' => '0.0000',
+                    'cost_center_type' => 'organization',
+                    'cost_center_id' => null,
+                ],
+                [
+                    'finance_account_id' => $this->income->id,
+                    'debit' => '0.0000',
+                    'credit' => '100.0000',
+                    'cost_center_type' => 'organization',
+                    'cost_center_id' => null,
+                ],
+            ])
+            ->assertHasNoErrors();
+    }
+
     public function test_authorized_user_can_post_a_balanced_manual_journal(): void
     {
         $user = $this->authorizeUser(['finance.journal.view', 'finance.journal.post']);

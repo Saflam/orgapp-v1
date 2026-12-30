@@ -205,26 +205,7 @@ class EventAudienceApiTest extends TestCase
             ->assertJsonPath('data.invited', 3)
             ->assertJsonPath('data.skipped', []);
 
-        $this->assertSame(
-            3,
-            EventPass::query()->where('event_id', $event->id)->count(),
-        );
-
-        $this->assertSame(
-            3,
-            EventPass::query()
-                ->where('event_id', $event->id)
-                ->where('status', 'active')
-                ->count(),
-        );
-
-        $this->assertSame(
-            3,
-            EventPass::query()
-                ->where('event_id', $event->id)
-                ->whereNotNull('qr_artifact_path')
-                ->count(),
-        );
+        $this->assertSame(0, EventPass::query()->where('event_id', $event->id)->count());
     }
 
     private function createActiveMembership(Member $member): void

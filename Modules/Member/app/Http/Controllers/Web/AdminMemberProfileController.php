@@ -61,8 +61,12 @@ class AdminMemberProfileController extends Controller
         // another request while one of these transfers exists for this member.
         $pendingUnitTransfer = MemberUnitTransfer::query()
             ->where('organization_id', $organization->id)
-            ->where('member_id', $memberRecord->id)
+            ->where(function ($query) use ($memberRecord): void {
+                $query->where('member_id', $memberRecord->id)
+                    ->orWhere('spouse_member_id', $memberRecord->id);
+            })
             ->whereIn('status', [
+                MemberUnitTransferStatus::DRAFT->value,
                 MemberUnitTransferStatus::SUBMITTED->value,
                 MemberUnitTransferStatus::APPROVED->value,
             ])
@@ -70,6 +74,28 @@ class AdminMemberProfileController extends Controller
             ->latest('submitted_at')
             ->latest('id')
             ->first();
+
+        // Keep the complete transfer audit trail for this member, including
+        // transfers where they were included as the spouse rather than requester.
+        $unitTransferHistory = MemberUnitTransfer::query()
+            ->where('organization_id', $organization->id)
+            ->where(function ($query) use ($memberRecord): void {
+                $query->where('member_id', $memberRecord->id)
+                    ->orWhere('spouse_member_id', $memberRecord->id);
+            })
+            ->with([
+                'member.user:id,name',
+                'spouse.user:id,name',
+                'fromUnit:id,name',
+                'toUnit:id,name',
+                'rejectedBy:id,name',
+                'cancelledBy:id,name',
+                'approvals.unit:id,name',
+                'approvals.decidedBy:id,name',
+            ])
+            ->orderByRaw('COALESCE(submitted_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->get();
 
         $canRequestUnitTransfer = $memberRecord->unit_id !== null
             && $pendingUnitTransfer === null
@@ -196,7 +222,7 @@ class AdminMemberProfileController extends Controller
 
         return response()
             ->view('member::organization.admin-member-profile', compact(
-                'organization', 'memberRecord', 'canRequestUnitTransfer', 'pendingUnitTransfer', 'activeMembership', 'membershipForEdit', 'profilePhotoUrl', 'canEdit',
+                'organization', 'memberRecord', 'canRequestUnitTransfer', 'pendingUnitTransfer', 'unitTransferHistory', 'activeMembership', 'membershipForEdit', 'profilePhotoUrl', 'canEdit',
                 'adminNotes', 'paymentObligations', 'memberPayments', 'paymentItems', 'canViewPayments', 'canManagePayments', 'applications', 'moduleSections',
                 'emergencyContacts', 'identificationDocuments', 'activeSpouse', 'pendingSpouseInvitation', 'pendingSpouseRequest', 'eligibleSpouseMembers'
             ))
@@ -424,6 +450,47 @@ class AdminMemberProfileController extends Controller
         }
 
         return redirect()->route('member.profile', $memberRecord->id)->with('status', 'Dependant updated successfully.');
+    }
+
+    /** End both directions of an active spouse relationship from the admin member profile. */
+    public function disconnectSpouse(
+        int $member,
+        int $spouse,
+        CurrentOrganization $currentOrganization,
+        AuthorizationService $authorization,
+    ): RedirectResponse {
+        [$organization, $memberRecord] = $this->resolveAuthorizedMember(
+            $member, $currentOrganization, $authorization, 'edit'
+        );
+
+        $spouseRecord = Member::query()
+            ->where('organization_id', $organization->id)
+            ->findOrFail($spouse);
+
+        abort_if((int) $memberRecord->id === (int) $spouseRecord->id, 422, 'A member cannot be their own spouse.');
+
+        $relationships = MemberRelationship::query()
+            ->where('relationship_type', 'spouse')
+            ->whereNull('ended_at')
+            ->where(function ($query) use ($memberRecord, $spouseRecord): void {
+                $query->where(function ($pair) use ($memberRecord, $spouseRecord): void {
+                    $pair->where('member_id', $memberRecord->id)
+                        ->where('related_member_id', $spouseRecord->id);
+                })->orWhere(function ($pair) use ($memberRecord, $spouseRecord): void {
+                    $pair->where('member_id', $spouseRecord->id)
+                        ->where('related_member_id', $memberRecord->id);
+                });
+            });
+
+        abort_unless((clone $relationships)->exists(), 404);
+
+        DB::transaction(function () use ($relationships): void {
+            $relationships->update(['ended_at' => now()->toDateString()]);
+        });
+
+        return redirect()
+            ->route('member.profile', $memberRecord->id)
+            ->with('status', 'Spouse relationship disconnected. Relationship history has been preserved.');
     }
 
     /** Remove a dependant from the active family list by ending the relationship; preserve history. */
