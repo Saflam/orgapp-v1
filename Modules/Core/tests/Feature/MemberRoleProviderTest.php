@@ -13,12 +13,13 @@ class MemberRoleProviderTest extends TestCase
 
         $roles = $provider->roles();
 
-        $this->assertCount(3, $roles);
+        $this->assertCount(4, $roles);
 
         $this->assertSame(
             [
                 'organization_admin',
                 'unit_transfer_approver',
+                'unit_transfer_reviewer',
                 'unit_transfer_coordinator',
             ],
             array_column($roles, 'code')

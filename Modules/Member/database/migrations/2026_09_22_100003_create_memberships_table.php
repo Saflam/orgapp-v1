@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('status', 30)->default('in_review');
 
             $table->text('status_reason')->nullable();
+            $table->string('status_reason_code', 50)->nullable()->index();
 
             $table->json('metadata')->nullable();
 

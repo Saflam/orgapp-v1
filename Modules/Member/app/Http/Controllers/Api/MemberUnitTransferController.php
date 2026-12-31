@@ -14,6 +14,7 @@ use Modules\Core\Services\AuthorizationService;
 use Modules\Core\Services\OrganizationModuleService;
 use Modules\Member\Enums\MemberUnitTransferApprovalSide;
 use Modules\Member\Http\Requests\RejectMemberUnitTransferRequest;
+use Modules\Member\Http\Requests\RejectMemberUnitTransferReviewRequest;
 use Modules\Member\Http\Requests\StoreMemberUnitTransferRequest;
 use Modules\Member\Models\Member;
 use Modules\Member\Models\MemberUnitTransfer;
@@ -34,7 +35,7 @@ class MemberUnitTransferController extends Controller
 
         $transfers = MemberUnitTransfer::query()
             ->where('organization_id', $organization->id)
-            ->with(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy'])
+            ->with(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy'])
             ->latest('id')
             ->get()
             ->filter(fn (MemberUnitTransfer $transfer): bool =>
@@ -51,7 +52,7 @@ class MemberUnitTransferController extends Controller
         $model = $this->findTransfer($organization, $transfer);
         abort_unless($this->canViewTransfer($request->user(), $model), 403, 'You are not authorized to view this unit transfer.');
 
-        $model->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy']);
+        $model->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
 
         return response()->json(['data' => $model]);
     }
@@ -84,7 +85,7 @@ class MemberUnitTransferController extends Controller
             return $this->domainError($exception);
         }
 
-        $transfer->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit']);
+        $transfer->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
 
         return response()->json(['data' => $transfer], 201);
     }
@@ -101,7 +102,7 @@ class MemberUnitTransferController extends Controller
             return $this->domainError($exception);
         }
 
-        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy']);
+        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
 
         return response()->json(['data' => $result]);
     }
@@ -123,7 +124,43 @@ class MemberUnitTransferController extends Controller
             return $this->domainError($exception);
         }
 
-        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy']);
+        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function review(Request $request, Organization $organization, int $transfer): JsonResponse
+    {
+        $this->ensureMemberModuleEnabled($organization);
+        $model = $this->findTransfer($organization, $transfer);
+
+        try {
+            $result = $this->transferService->review($model, $request->user());
+        } catch (DomainException $exception) {
+            return $this->domainError($exception);
+        }
+
+        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function reviewReject(RejectMemberUnitTransferReviewRequest $request, Organization $organization, int $transfer): JsonResponse
+    {
+        $this->ensureMemberModuleEnabled($organization);
+        $model = $this->findTransfer($organization, $transfer);
+
+        try {
+            $result = $this->transferService->rejectReview(
+                transfer: $model,
+                actor: $request->user(),
+                reason: $request->string('reason')->toString(),
+            );
+        } catch (DomainException $exception) {
+            return $this->domainError($exception);
+        }
+
+        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
 
         return response()->json(['data' => $result]);
     }
@@ -139,7 +176,7 @@ class MemberUnitTransferController extends Controller
             return $this->domainError($exception);
         }
 
-        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy']);
+        $result->load(['member', 'spouse', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy']);
 
         return response()->json(['data' => $result]);
     }

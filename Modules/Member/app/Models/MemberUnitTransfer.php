@@ -30,6 +30,8 @@ class MemberUnitTransfer extends Model
         'status',
         'submitted_at',
         'completed_at',
+        'reviewed_at',
+        'reviewed_by',
         'rejected_at',
         'rejected_by',
         'rejection_reason',
@@ -44,6 +46,7 @@ class MemberUnitTransfer extends Model
             'status' => MemberUnitTransferStatus::class,
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
             'rejected_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
@@ -54,6 +57,7 @@ class MemberUnitTransfer extends Model
     public function fromUnit(): BelongsTo { return $this->belongsTo(Unit::class, 'from_unit_id'); }
     public function toUnit(): BelongsTo { return $this->belongsTo(Unit::class, 'to_unit_id'); }
     public function spouse(): BelongsTo { return $this->belongsTo(Member::class, 'spouse_member_id'); }
+    public function reviewedBy(): BelongsTo { return $this->belongsTo(\App\Models\User::class, 'reviewed_by'); }
     public function rejectedBy(): BelongsTo { return $this->belongsTo(\App\Models\User::class, 'rejected_by'); }
     public function cancelledBy(): BelongsTo { return $this->belongsTo(\App\Models\User::class, 'cancelled_by'); }
     public function approvals(): HasMany { return $this->hasMany(MemberUnitTransferApproval::class); }

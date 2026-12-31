@@ -34,7 +34,7 @@
                     <strong id="otp-expiry-countdown" class="font-semibold tabular-nums text-slate-900">05:00</strong>
                 </div>
             </div>
-            <form method="POST" action="{{ route('login.verify') }}" class="space-y-5">
+            <form method="POST" action="/login/verify" class="space-y-5">
                 @csrf
                 <x-ui.field label="Six-digit code" name="code" type="text" required inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" placeholder="000000" :error="$errors->first('code')" />
                 <label class="flex items-start gap-3 text-sm text-slate-700">
@@ -48,13 +48,13 @@
             </form>
             <div class="mt-6 border-t border-slate-100 pt-5 text-center">
                 <p class="text-sm text-slate-500">Didn't receive the code?</p>
-                <form method="POST" action="{{ route('login.verify.resend') }}" class="mt-1">
+                <form method="POST" action="/login/verify/resend" class="mt-1">
                     @csrf
                     <button id="resend-otp-button" type="submit" disabled class="inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-slate-400 disabled:cursor-not-allowed enabled:text-emerald-900 enabled:hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
                         Resend OTP <span id="resend-otp-countdown" class="ml-1 tabular-nums">(00:30)</span>
                     </button>
                 </form>
-                <a href="{{ route('login') }}" class="mt-2 inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Try another email address</a>
+                <a href="/login" class="mt-2 inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Try another email address</a>
             </div>
         </x-ui.card>
     </main>

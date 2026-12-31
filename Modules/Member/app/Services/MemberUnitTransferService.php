@@ -138,7 +138,7 @@ class MemberUnitTransferService
         });
     }
 
-    public function complete(
+    public function review(
         MemberUnitTransfer $transfer,
         User $actor,
     ): MemberUnitTransfer {
@@ -149,7 +149,74 @@ class MemberUnitTransferService
                 ->firstOrFail();
 
             if ($transfer->status !== MemberUnitTransferStatus::APPROVED) {
-                throw new DomainException('Only approved unit transfer requests can be completed.');
+                throw new DomainException('Only transfers approved by both units can be reviewed.');
+            }
+
+            $this->ensureActorCanReview($transfer, $actor, 'member.unit-transfer.review');
+
+            $transfer->forceFill([
+                'status' => MemberUnitTransferStatus::REVIEWED,
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+            ])->save();
+
+            $transfer = $transfer->fresh(['approvals']);
+            app(MemberUnitTransferNotificationService::class)->reviewed($transfer);
+
+            return $transfer;
+        });
+    }
+
+    public function rejectReview(
+        MemberUnitTransfer $transfer,
+        User $actor,
+        string $reason,
+    ): MemberUnitTransfer {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw new DomainException('A review rejection reason is required.');
+        }
+
+        return DB::transaction(function () use ($transfer, $actor, $reason): MemberUnitTransfer {
+            $transfer = MemberUnitTransfer::query()
+                ->whereKey($transfer->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($transfer->status !== MemberUnitTransferStatus::APPROVED) {
+                throw new DomainException('Only transfers approved by both units can be rejected during review.');
+            }
+
+            $this->ensureActorCanReview($transfer, $actor, 'member.unit-transfer.review-reject');
+
+            $now = now();
+            $transfer->forceFill([
+                'status' => MemberUnitTransferStatus::REJECTED,
+                'rejected_at' => $now,
+                'rejected_by' => $actor->id,
+                'rejection_reason' => $reason,
+            ])->save();
+
+            $transfer = $transfer->fresh(['approvals']);
+            app(MemberUnitTransferNotificationService::class)->reviewRejected($transfer, $reason);
+
+            return $transfer;
+        });
+    }
+
+    public function complete(
+        MemberUnitTransfer $transfer,
+        User $actor,
+    ): MemberUnitTransfer {
+        return DB::transaction(function () use ($transfer, $actor): MemberUnitTransfer {
+            $transfer = MemberUnitTransfer::query()
+                ->whereKey($transfer->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($transfer->status !== MemberUnitTransferStatus::REVIEWED) {
+                throw new DomainException('Only reviewed unit transfer requests can be completed.');
             }
 
             $approvals = $transfer->approvals()
@@ -204,6 +271,10 @@ class MemberUnitTransferService
 
             if (! $canCompleteFromSource && ! $canCompleteFromTarget) {
                 throw new DomainException('The actor is not authorized to complete this unit transfer.');
+            }
+
+            if ($transfer->reviewed_by !== null && (int) $transfer->reviewed_by === (int) $actor->id) {
+                throw new DomainException('The person who reviewed the transfer cannot complete the same transfer.');
             }
 
             foreach ($members as $member) {
@@ -306,6 +377,30 @@ class MemberUnitTransferService
 
             return $transfer;
         });
+    }
+
+    private function ensureActorCanReview(
+        MemberUnitTransfer $transfer,
+        User $actor,
+        string $permissionCode,
+    ): void {
+        $authorization = app(AuthorizationService::class);
+        $organizationContext = new AuthorizationContext($transfer->organization_id);
+        $allowed = $authorization->can($actor, $permissionCode, $organizationContext)
+            || $authorization->can(
+                $actor,
+                $permissionCode,
+                new AuthorizationContext($transfer->organization_id, $transfer->from_unit_id),
+            )
+            || $authorization->can(
+                $actor,
+                $permissionCode,
+                new AuthorizationContext($transfer->organization_id, $transfer->to_unit_id),
+            );
+
+        if (! $allowed) {
+            throw new DomainException('The actor is not authorized to review this unit transfer.');
+        }
     }
 
     private function ensureActorCanDecideApproval(

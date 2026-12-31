@@ -39,9 +39,17 @@
 .member-directory .md-status { display:inline-flex; padding:4px 10px; border-radius:999px; background:#f1f5f9; color:#475569; font-size:12px; font-weight:700; white-space:nowrap; }
 .member-directory .md-empty { padding:44px 16px; text-align:center; }
 .member-directory .md-empty strong { color:#334155; }
-.member-directory .md-pagination { padding:12px 16px; border-top:1px solid #e2e8f0; }
-.member-directory .md-pagination nav { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.member-directory .md-pagination a,.member-directory .md-pagination span { display:inline-block; padding:6px 10px; border:1px solid #e2e8f0; border-radius:7px; font-size:12px; }
+.member-directory .md-pagination { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; border-top:1px solid #e2e8f0; background:#fff; }
+.member-directory .md-page-summary { color:#64748b; font-size:12px; white-space:nowrap; }
+.member-directory .md-page-summary strong { color:#334155; font-weight:700; }
+.member-directory .md-page-controls { display:flex; align-items:center; justify-content:flex-end; gap:5px; min-width:0; }
+.member-directory .md-page-link { display:inline-flex; align-items:center; justify-content:center; min-width:34px; height:34px; padding:0 9px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#475569; font-size:12px; font-weight:650; line-height:1; text-decoration:none; font-family:inherit; cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
+.member-directory .md-page-link:hover { border-color:#94a3b8; background:#f8fafc; color:#0f172a; }
+.member-directory .md-page-link[aria-current="page"] { border-color:#176b52; background:#176b52; color:#fff; }
+.member-directory .md-page-link[aria-disabled="true"] { opacity:.4; cursor:not-allowed; pointer-events:none; }
+.member-directory .md-page-ellipsis { display:inline-flex; align-items:center; justify-content:center; width:24px; color:#94a3b8; font-size:13px; }
+@media(max-width:700px) { .member-directory .md-pagination { align-items:flex-start; flex-direction:column; gap:10px; } .member-directory .md-page-controls { justify-content:flex-start; flex-wrap:wrap; } }
+@media(max-width:420px) { .member-directory .md-page-link.md-page-edge { display:none; } }
 @media(max-width:900px) { .member-directory .md-filters { grid-template-columns:minmax(150px,1.2fr) minmax(100px,.8fr) minmax(100px,.8fr); } .member-directory .md-search { grid-column:auto; } .member-directory .md-filter-actions { grid-column:3; justify-content:flex-end; } }
 @media(max-width:600px) { .member-directory .md-panel { padding:14px; } .member-directory .md-filters { grid-template-columns:1fr 1fr; } .member-directory .md-search { grid-column:1 / -1; } .member-directory .md-filter-actions { grid-column:1 / -1; justify-content:flex-start; } }
 </style>
@@ -137,7 +145,30 @@
                                     @else
                                         <span class="md-avatar md-avatar-fallback" aria-hidden="true">{{ $initials ?: '?' }}</span>
                                     @endif
-                                    <div class="md-name"><a href="{{ route('member.profile', $member->id) }}" class="hover:underline">{{ $memberName }}</a></div>
+                                    <div>
+                                        <div class="md-name"><a href="{{ route('member.profile', $member->id) }}" class="hover:underline">{{ $memberName }}</a></div>
+                                        @php
+                                            $spouseRelationship = $member->relationships->first(fn ($relationship) =>
+                                                in_array($relationship->relationship_type, ['spouse', 'spouse_of'], true)
+                                                && $relationship->relatedMember
+                                            );
+                                            $spouse = $spouseRelationship?->relatedMember;
+                                            if (!$spouse) {
+                                                $spouseRelationship = $member->incomingRelationships->first(fn ($relationship) =>
+                                                    in_array($relationship->relationship_type, ['spouse', 'spouse_of'], true)
+                                                    && $relationship->member
+                                                );
+                                                $spouse = $spouseRelationship?->member;
+                                            }
+                                        @endphp
+                                        @if($spouse)
+                                            <div class="md-sub">Spouse:
+                                                <a href="{{ route('member.profile', $spouse->id) }}" class="text-emerald-700 hover:text-emerald-900 hover:underline">
+                                                    {{ $spouse->user?->name ?? 'Unnamed member' }}@if($spouse->display_membership_number) ({{ $spouse->display_membership_number }})@endif
+                                                </a>
+                                            </div>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
                             <td class="md-contact">
@@ -165,7 +196,50 @@
             </table>
         </div>
         @if($members->hasPages())
-            <div class="md-pagination">{{ $members->links() }}</div>
+            @php
+                $currentPage = $members->currentPage();
+                $lastPage = $members->lastPage();
+                $pageStart = max(1, $currentPage - 2);
+                $pageEnd = min($lastPage, $currentPage + 2);
+            @endphp
+            <nav class="md-pagination" aria-label="Members pagination">
+                <div class="md-page-summary">
+                    Showing <strong>{{ $members->firstItem() ?? 0 }}–{{ $members->lastItem() ?? 0 }}</strong>
+                    of <strong>{{ number_format($members->total()) }}</strong> members
+                    <span aria-hidden="true"> · </span> Page {{ $currentPage }} of {{ $lastPage }}
+                </div>
+                <div class="md-page-controls">
+                    @if($members->onFirstPage())
+                        <span class="md-page-link md-page-edge" aria-disabled="true" aria-label="Previous page">‹</span>
+                    @else
+                        <button type="button" class="md-page-link md-page-edge" wire:click="previousPage" aria-label="Previous page">‹</button>
+                    @endif
+
+                    @if($pageStart > 1)
+                        <button type="button" class="md-page-link" wire:click="gotoPage(1)">1</button>
+                        @if($pageStart > 2)<span class="md-page-ellipsis" aria-hidden="true">…</span>@endif
+                    @endif
+
+                    @for($page = $pageStart; $page <= $pageEnd; $page++)
+                        @if($page === $currentPage)
+                            <span class="md-page-link" aria-current="page" aria-label="Page {{ $page }}">{{ $page }}</span>
+                        @else
+                            <button type="button" class="md-page-link" wire:click="gotoPage({{ $page }})" aria-label="Go to page {{ $page }}">{{ $page }}</button>
+                        @endif
+                    @endfor
+
+                    @if($pageEnd < $lastPage)
+                        @if($pageEnd < $lastPage - 1)<span class="md-page-ellipsis" aria-hidden="true">…</span>@endif
+                        <button type="button" class="md-page-link" wire:click="gotoPage({{ $lastPage }})">{{ $lastPage }}</button>
+                    @endif
+
+                    @if($members->hasMorePages())
+                        <button type="button" class="md-page-link md-page-edge" wire:click="nextPage" aria-label="Next page">›</button>
+                    @else
+                        <span class="md-page-link md-page-edge" aria-disabled="true" aria-label="Next page">›</span>
+                    @endif
+                </div>
+            </nav>
         @endif
     </section>
 </div>

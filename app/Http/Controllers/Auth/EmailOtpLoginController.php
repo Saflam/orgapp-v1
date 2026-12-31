@@ -33,11 +33,18 @@ class EmailOtpLoginController
         $organization = $organizationResolver->resolve($request->getHost());
         $result = $authenticationService->requestEmailOtp($validated['email'], $organization);
 
-        $request->session()->put([
-            'auth.otp_challenge_id' => $result['challenge']->id,
-            'auth.otp_email' => $validated['email'],
-            'auth.otp_resend_available_at' => now()->addSeconds(30)->timestamp,
-        ]);
+        // Session Store::put(array) treats array keys as literal keys. It does
+        // not interpret dotted keys as nested paths, while get()/has() do.
+        // Store the values under a real nested 'auth' array so the next request
+        // can retrieve them with auth.otp_challenge_id, auth.otp_email, etc.
+        $request->session()->put('auth', array_merge(
+            (array) $request->session()->get('auth', []),
+            [
+                'otp_challenge_id' => $result['challenge']->id,
+                'otp_email' => $validated['email'],
+                'otp_resend_available_at' => now()->addSeconds(30)->timestamp,
+            ],
+        ));
 
         return redirect()->route('login.verify.form')
             ->with('status', 'A sign-in code has been sent to your email address. If WhatsApp is enabled for this organization and a phone number is available, it may also be sent to WhatsApp.');
@@ -91,10 +98,14 @@ class EmailOtpLoginController
         // Only invalidate the previous code after the replacement has been issued.
         $challenge->forceFill(['expires_at' => now()])->save();
 
-        $request->session()->put([
-            'auth.otp_challenge_id' => $result['challenge']->id,
-            'auth.otp_resend_available_at' => now()->addSeconds(30)->timestamp,
-        ]);
+        $request->session()->put('auth', array_merge(
+            (array) $request->session()->get('auth', []),
+            [
+                'otp_challenge_id' => $result['challenge']->id,
+                'otp_email' => $email,
+                'otp_resend_available_at' => now()->addSeconds(30)->timestamp,
+            ],
+        ));
 
         return redirect()->route('login.verify.form')
             ->with('status', 'A new sign-in code has been sent.');

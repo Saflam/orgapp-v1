@@ -39,18 +39,30 @@ class MemberRoleProvider implements RoleProvider
                     'member.unit-transfer.submit',
                     'member.unit-transfer.approve',
                     'member.unit-transfer.reject',
+                    'member.unit-transfer.review',
+                    'member.unit-transfer.review-reject',
                     'member.unit-transfer.complete',
                 ],
             ],
             [
                 'name' => 'Unit Transfer Approver',
                 'code' => 'unit_transfer_approver',
-                'description' => 'Approve or reject unit transfer requests for the unit context where this role is assigned.',
+                'description' => 'Approve or reject unit-side requests and complete transfers that have passed review, within the assigned unit context.',
                 'permissions' => [
                     'member.unit-transfer.view',
                     'member.unit-transfer.approve',
                     'member.unit-transfer.reject',
                     'member.unit-transfer.complete',
+                ],
+            ],
+            [
+                'name' => 'Unit Transfer Reviewer',
+                'code' => 'unit_transfer_reviewer',
+                'description' => 'Review transfer requests after outgoing and incoming units have approved them, and reject requests during review when required.',
+                'permissions' => [
+                    'member.unit-transfer.view',
+                    'member.unit-transfer.review',
+                    'member.unit-transfer.review-reject',
                 ],
             ],
             [

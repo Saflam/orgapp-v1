@@ -25,6 +25,9 @@ class MemberUnitTransferManagement extends Component
     public string $statusFilter = 'all';
     public bool $showCreateModal = false;
     public bool $showRejectModal = false;
+    public bool $showReviewRejectModal = false;
+    public ?int $reviewRejectTransferId = null;
+    public string $reviewRejectionReason = '';
     public ?int $memberId = null;
     public string $memberSearch = '';
     public ?int $targetUnitId = null;
@@ -154,6 +157,48 @@ class MemberUnitTransferManagement extends Component
         $this->successMessage = 'Unit transfer request rejected.';
     }
 
+    public function review(int $transferId, MemberUnitTransferService $service): void
+    {
+        $transfer = $this->findVisibleTransfer($transferId);
+
+        try {
+            $service->review($transfer, auth()->user());
+        } catch (DomainException $exception) {
+            $this->addError('action', $exception->getMessage());
+            return;
+        }
+
+        $this->successMessage = 'Unit transfer review completed. It is now awaiting final completion by another authorized person.';
+    }
+
+    public function openReviewRejectModal(int $transferId): void
+    {
+        $this->findVisibleTransfer($transferId);
+        $this->resetValidation();
+        $this->reviewRejectTransferId = $transferId;
+        $this->reviewRejectionReason = '';
+        $this->showReviewRejectModal = true;
+    }
+
+    public function rejectReview(MemberUnitTransferService $service): void
+    {
+        $data = $this->validate([
+            'reviewRejectTransferId' => ['required', 'integer'],
+            'reviewRejectionReason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+        $transfer = $this->findVisibleTransfer((int) $data['reviewRejectTransferId']);
+
+        try {
+            $service->rejectReview($transfer, auth()->user(), $data['reviewRejectionReason']);
+        } catch (DomainException $exception) {
+            $this->addError('reviewReject', $exception->getMessage());
+            return;
+        }
+
+        $this->showReviewRejectModal = false;
+        $this->successMessage = 'Unit transfer rejected during review.';
+    }
+
     public function complete(int $transferId, MemberUnitTransferService $service): void
     {
         $transfer = $this->findVisibleTransfer($transferId);
@@ -208,7 +253,7 @@ class MemberUnitTransferManagement extends Component
             ->where(function ($query) use ($viewUnitIds): void {
                 $query->whereIn('from_unit_id', $viewUnitIds)->orWhereIn('to_unit_id', $viewUnitIds);
             })
-            ->with(['member.user', 'spouse.user', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy'])
+            ->with(['member.user', 'spouse.user', 'fromUnit', 'toUnit', 'approvals.unit', 'approvals.decidedBy', 'reviewedBy', 'rejectedBy'])
             ->when($this->statusFilter !== 'all', fn ($query) => $query->where('status', $this->statusFilter))
             ->when(trim($this->search) !== '', function ($query): void {
                 $term = '%' . trim($this->search) . '%';
@@ -251,10 +296,24 @@ class MemberUnitTransferManagement extends Component
         );
     }
 
+    public function canReviewTransfer(MemberUnitTransfer $transfer, string $permission = 'member.unit-transfer.review'): bool
+    {
+        $authorization = app(AuthorizationService::class);
+        $user = auth()->user();
+
+        return $authorization->can($user, $permission, new AuthorizationContext((int) $transfer->organization_id))
+            || $authorization->can($user, $permission, new AuthorizationContext((int) $transfer->organization_id, (int) $transfer->from_unit_id))
+            || $authorization->can($user, $permission, new AuthorizationContext((int) $transfer->organization_id, (int) $transfer->to_unit_id));
+    }
+
     public function canCompleteTransfer(MemberUnitTransfer $transfer): bool
     {
         $authorization = app(AuthorizationService::class);
         $user = auth()->user();
+        if ($transfer->status !== MemberUnitTransferStatus::REVIEWED || (int) $transfer->reviewed_by === (int) $user->id) {
+            return false;
+        }
+
         return $authorization->can($user, 'member.unit-transfer.complete', new AuthorizationContext((int) $transfer->organization_id, (int) $transfer->from_unit_id))
             || $authorization->can($user, 'member.unit-transfer.complete', new AuthorizationContext((int) $transfer->organization_id, (int) $transfer->to_unit_id));
     }

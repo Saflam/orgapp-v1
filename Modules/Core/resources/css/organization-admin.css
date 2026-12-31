@@ -50,7 +50,25 @@
         .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(145deg, #6d91f5, #4268d7); color: #fff; font-size: 16px; font-weight: 800; }
         .brand-logo { display: block; max-width: 174px; max-height: 44px; width: auto; height: auto; object-fit: contain; object-position: left center; }
         .nav-caption { padding: 0 12px 9px; color: #8291aa; font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-        .nav-list { display: grid; gap: 5px; }
+        .nav-list {
+            display: grid;
+            flex: 1 1 auto;
+            align-content: start;
+            gap: 5px;
+            min-height: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-right: 4px;
+            scrollbar-width: thin;
+            scrollbar-color: rgb(227 242 251 / 55%) transparent;
+        }
+        .nav-list::-webkit-scrollbar { width: 6px; }
+        .nav-list::-webkit-scrollbar-track { background: transparent; }
+        .nav-list::-webkit-scrollbar-thumb { border-radius: 999px; background: rgb(227 242 251 / 45%); }
+        .nav-list::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 70%); }
+        .sidebar { overflow: hidden; }
+        .sidebar-spacer { display: none; }
         .nav-group { min-width: 0; }
         .nav-group-toggle { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 10px 12px; border: 1px solid transparent; border-radius: 9px; color: var(--sidebar-muted); cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; }
         .nav-group-toggle::-webkit-details-marker { display: none; }

@@ -45,7 +45,7 @@
                         to <strong>{{ $pendingUnitTransfer->toUnit?->name ?? 'the selected unit' }}</strong>.
                     </p>
                     <p class="mt-1 text-xs text-amber-800">
-                        Status: {{ ucfirst($pendingUnitTransfer->status->value) }}
+                        Status: {{ $pendingUnitTransfer->status->value === 'approved' ? 'Awaiting review' : ($pendingUnitTransfer->status->value === 'reviewed' ? 'Reviewed — awaiting completion' : ucfirst($pendingUnitTransfer->status->value)) }}
                         @if($pendingUnitTransfer->submitted_at)
                             <span aria-hidden="true">&middot;</span> Requested {{ $pendingUnitTransfer->submitted_at->format('d M Y, h:i A') }}
                         @endif
@@ -792,6 +792,16 @@
                             </div>
                         @endif
 
+                        @if($transfer->reviewed_at)
+                            <div class="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+                                <span class="font-semibold">Review completed</span>
+                                @if($transfer->reviewedBy)
+                                    by {{ $transfer->reviewedBy->name }}
+                                @endif
+                                on {{ $transfer->reviewed_at->format('d M Y, h:i A') }}
+                            </div>
+                        @endif
+
                         @if($transfer->status->value === 'rejected')
                             <div class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
                                 <span class="font-semibold">Rejected</span>
@@ -856,13 +866,20 @@
         const setActiveLink = (activeId) => {
             links.forEach(link => {
                 const active = decodeURIComponent(link.hash.slice(1)) === activeId;
+
                 link.classList.toggle('bg-emerald-700', active);
-                link.classList.toggle('text-white', active);
+                link.classList.toggle('!text-white', active);
                 link.classList.toggle('text-slate-600', !active);
                 link.classList.toggle('hover:bg-slate-100', !active);
-                if (active) link.setAttribute('aria-current', 'location');
-                else link.removeAttribute('aria-current');
+                link.classList.toggle('hover:text-slate-900', !active);
+
+                if (active) {
+                    link.setAttribute('aria-current', 'location');
+                } else {
+                    link.removeAttribute('aria-current');
+                }
             });
+
             if (mobileSelect && Array.from(mobileSelect.options).some(option => option.value === activeId)) {
                 mobileSelect.value = activeId;
             }

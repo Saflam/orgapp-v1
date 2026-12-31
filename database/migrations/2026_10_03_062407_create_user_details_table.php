@@ -30,6 +30,7 @@ return new class extends Migration
             $table->string('whatsapp_calling_code')->nullable();
 
             $table->string('home_contact')->nullable();
+            $table->char('home_contact_country_iso2', 2)->nullable();
 
             $table->string('profession')->nullable();
             $table->string('company')->nullable();

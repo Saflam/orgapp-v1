@@ -149,7 +149,20 @@ class MemberDirectory extends Component
         $query = Member::query()
             ->where('members.organization_id', $organization->id)
             ->whereIn('members.unit_id', $authorizedUnitIds)
-            ->with(['organization:id,name,settings', 'user', 'unit', 'memberships.membershipType']);
+            ->with([
+                'organization:id,name,settings',
+                'user',
+                'unit',
+                'memberships.membershipType',
+                'relationships' => fn ($relationshipQuery) => $relationshipQuery
+                    ->whereNull('ended_at')
+                    ->whereIn('relationship_type', ['spouse', 'spouse_of'])
+                    ->with('relatedMember.user'),
+                'incomingRelationships' => fn ($relationshipQuery) => $relationshipQuery
+                    ->whereNull('ended_at')
+                    ->whereIn('relationship_type', ['spouse', 'spouse_of'])
+                    ->with('member.user'),
+            ]);
 
         $search = trim($this->searchInput !== '' ? $this->searchInput : $this->search);
         if ($search !== '') {

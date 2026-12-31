@@ -36,7 +36,7 @@
                     </ul>
                 </div>
             @endif
-            <form method="POST" action="{{ route('login.request-otp') }}" class="space-y-5">
+            <form method="POST" action="/login/otp" class="space-y-5">
                 @csrf
                 <x-ui.field label="Email address" name="email" type="email" required autocomplete="email" placeholder="you@example.com" :error="$errors->first('email')" />
                 <x-ui.button type="submit" size="lg" class="w-full">Send sign-in code <span aria-hidden="true">→</span></x-ui.button>

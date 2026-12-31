@@ -299,7 +299,7 @@ class MemberUnitTransferServiceTest extends TestCase
         $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
 
         $this->expectException(DomainException::class);
-        $this->expectExceptionMessage('approved unit transfer requests');
+        $this->expectExceptionMessage('reviewed unit transfer requests');
 
         $service->complete($transfer, $outgoingApprover);
     }
@@ -325,6 +325,7 @@ class MemberUnitTransferServiceTest extends TestCase
         $transfer = $service->submit($member, $to->id, false);
         $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
         $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+        $service->review($transfer, $outgoingApprover);
 
         $result = $service->complete($transfer, $incomingApprover);
 
@@ -381,6 +382,7 @@ class MemberUnitTransferServiceTest extends TestCase
         $transfer = $service->submit($member, $to->id);
         $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
         $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+        $service->review($transfer, $outgoingApprover);
 
         $service->complete($transfer, $incomingApprover);
 
@@ -415,6 +417,7 @@ class MemberUnitTransferServiceTest extends TestCase
         $transfer = $service->submit($member, $to->id, false);
         $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
         $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+        $service->review($transfer, $outgoingApprover);
 
         $otherUnit = Unit::factory()->create(['organization_id' => $organization->id]);
         $member->forceFill(['unit_id' => $otherUnit->id])->save();
@@ -451,14 +454,99 @@ class MemberUnitTransferServiceTest extends TestCase
         $transfer = $service->submit($member, $to->id, false);
         $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
         $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+        $service->review($transfer, $outgoingApprover);
         $service->complete($transfer, $incomingApprover);
 
         $this->expectException(DomainException::class);
-        $this->expectExceptionMessage('approved unit transfer requests');
+        $this->expectExceptionMessage('reviewed unit transfer requests');
 
         $service->complete($transfer, $incomingApprover);
     }
 
+
+
+    public function test_both_unit_approvals_require_review_before_completion(): void
+    {
+        [$organization, $from, $to, $member] = $this->memberInTwoUnits();
+        $outgoingApprover = User::factory()->create();
+        $incomingApprover = User::factory()->create();
+
+        Member::factory()->forUnit($from)->create(['organization_id' => $organization->id, 'user_id' => $outgoingApprover->id]);
+        Member::factory()->forUnit($to)->create(['organization_id' => $organization->id, 'user_id' => $incomingApprover->id]);
+        $this->grantUnitTransferPermissions($outgoingApprover, $organization, $from);
+        $this->grantUnitTransferPermissions($incomingApprover, $organization, $to);
+
+        $service = app(MemberUnitTransferService::class);
+        $transfer = $service->submit($member, $to->id, false);
+        $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
+        $approved = $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+
+        $this->assertSame(MemberUnitTransferStatus::APPROVED, $approved->status);
+
+        $reviewer = User::factory()->create();
+        $completer = User::factory()->create();
+        $this->grantUnitTransferPermissions($reviewer, $organization, $from);
+        $this->grantUnitTransferPermissions($completer, $organization, $to);
+
+        $reviewed = $service->review($approved, $reviewer);
+
+        $this->assertSame(MemberUnitTransferStatus::REVIEWED, $reviewed->status);
+        $this->assertSame($reviewer->id, $reviewed->reviewed_by);
+        $this->assertNotNull($reviewed->reviewed_at);
+
+        $completed = $service->complete($reviewed, $completer);
+        $this->assertSame(MemberUnitTransferStatus::COMPLETED, $completed->status);
+        $this->assertSame($to->id, $member->fresh()->unit_id);
+    }
+
+    public function test_reviewer_cannot_complete_the_transfer_they_reviewed(): void
+    {
+        [$organization, $from, $to, $member] = $this->memberInTwoUnits();
+        $outgoingApprover = User::factory()->create();
+        $incomingApprover = User::factory()->create();
+
+        Member::factory()->forUnit($from)->create(['organization_id' => $organization->id, 'user_id' => $outgoingApprover->id]);
+        Member::factory()->forUnit($to)->create(['organization_id' => $organization->id, 'user_id' => $incomingApprover->id]);
+        $this->grantUnitTransferPermissions($outgoingApprover, $organization, $from);
+        $this->grantUnitTransferPermissions($incomingApprover, $organization, $to);
+
+        $service = app(MemberUnitTransferService::class);
+        $transfer = $service->submit($member, $to->id, false);
+        $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
+        $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+        $service->review($transfer, $outgoingApprover);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('cannot complete the same transfer');
+
+        $service->complete($transfer, $outgoingApprover);
+    }
+
+    public function test_reviewer_can_reject_after_both_units_approve(): void
+    {
+        [$organization, $from, $to, $member] = $this->memberInTwoUnits();
+        $outgoingApprover = User::factory()->create();
+        $incomingApprover = User::factory()->create();
+        $reviewer = User::factory()->create();
+
+        Member::factory()->forUnit($from)->create(['organization_id' => $organization->id, 'user_id' => $outgoingApprover->id]);
+        Member::factory()->forUnit($to)->create(['organization_id' => $organization->id, 'user_id' => $incomingApprover->id]);
+        $this->grantUnitTransferPermissions($outgoingApprover, $organization, $from);
+        $this->grantUnitTransferPermissions($incomingApprover, $organization, $to);
+        $this->grantUnitTransferPermissions($reviewer, $organization, $from);
+
+        $service = app(MemberUnitTransferService::class);
+        $transfer = $service->submit($member, $to->id, false);
+        $service->approve($transfer, $outgoingApprover, MemberUnitTransferApprovalSide::OUTGOING);
+        $service->approve($transfer, $incomingApprover, MemberUnitTransferApprovalSide::INCOMING);
+
+        $rejected = $service->rejectReview($transfer, $reviewer, 'The transfer details need correction.');
+
+        $this->assertSame(MemberUnitTransferStatus::REJECTED, $rejected->status);
+        $this->assertSame($reviewer->id, $rejected->rejected_by);
+        $this->assertSame('The transfer details need correction.', $rejected->rejection_reason);
+        $this->assertSame($from->id, $member->fresh()->unit_id);
+    }
 
     private function grantUnitTransferPermissions(User $user, Organization $organization, Unit $unit): void
     {
@@ -466,6 +554,8 @@ class MemberUnitTransferServiceTest extends TestCase
             'member.unit-transfer.view',
             'member.unit-transfer.approve',
             'member.unit-transfer.reject',
+            'member.unit-transfer.review',
+            'member.unit-transfer.review-reject',
             'member.unit-transfer.complete',
         ];
 

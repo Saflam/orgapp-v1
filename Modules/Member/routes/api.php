@@ -26,6 +26,8 @@ Route::middleware([
         Route::get('/{transfer}', [MemberUnitTransferController::class, 'show'])->name('show');
         Route::post('/{transfer}/approvals/{side}/approve', [MemberUnitTransferController::class, 'approve'])->name('approve');
         Route::post('/{transfer}/reject', [MemberUnitTransferController::class, 'reject'])->name('reject');
+        Route::post('/{transfer}/review', [MemberUnitTransferController::class, 'review'])->name('review');
+        Route::post('/{transfer}/review-reject', [MemberUnitTransferController::class, 'reviewReject'])->name('review-reject');
         Route::post('/{transfer}/complete', [MemberUnitTransferController::class, 'complete'])->name('complete');
     });
 

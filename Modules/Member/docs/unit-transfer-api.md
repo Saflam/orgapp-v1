@@ -11,7 +11,9 @@ Base path: `/api/v1/organizations/{organization}/member-unit-transfers`
 | GET | `/{transfer}` | View a transfer | `member.unit-transfer.view` in source or target unit context |
 | POST | `/{transfer}/approvals/{side}/approve` | Approve `outgoing` or `incoming` side | `member.unit-transfer.approve` in that approval's unit context |
 | POST | `/{transfer}/reject` | Reject a side | `member.unit-transfer.reject` in the selected approval's unit context |
-| POST | `/{transfer}/complete` | Complete after both approvals | `member.unit-transfer.complete` in source or target unit context |
+| POST | `/{transfer}/review` | Review after both units approve | `member.unit-transfer.review` at organization or source/target unit context |
+| POST | `/{transfer}/review-reject` | Reject after both units approve | `member.unit-transfer.review-reject` at organization or source/target unit context |
+| POST | `/{transfer}/complete` | Complete after review | `member.unit-transfer.complete` in source or target unit context; completer must differ from reviewer |
 
 ## Submit payload
 
@@ -35,6 +37,22 @@ Base path: `/api/v1/organizations/{organization}/member-unit-transfers`
 {
   "side": "outgoing",
   "reason": "Reason for rejection"
+}
+```
+
+## Workflow
+
+1. The outgoing and incoming units independently approve the submitted request.
+2. Once both approvals are approved, the transfer status becomes `approved` and awaits review.
+3. An authorized reviewer can mark it as `reviewed`, or reject it with a reason.
+4. A different authorized person with `member.unit-transfer.complete` completes a reviewed transfer.
+5. The member's unit is changed only during completion.
+
+## Review rejection payload
+
+```json
+{
+  "reason": "Reason for rejection during review"
 }
 ```
 

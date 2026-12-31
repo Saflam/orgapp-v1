@@ -129,6 +129,82 @@ class MemberUnitTransferApiTest extends TestCase
         ))->assertForbidden();
     }
 
+
+    public function test_both_unit_approved_transfer_can_be_reviewed_through_api(): void
+    {
+        $organization = Organization::factory()->create(['slug' => 'transfer-review-' . uniqid()]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $from = Unit::factory()->create(['organization_id' => $organization->id]);
+        $to = Unit::factory()->create(['organization_id' => $organization->id]);
+        $member = Member::factory()->forUnit($from)->create(['organization_id' => $organization->id]);
+        $transfer = MemberUnitTransfer::create([
+            'organization_id' => $organization->id,
+            'member_id' => $member->id,
+            'from_unit_id' => $from->id,
+            'to_unit_id' => $to->id,
+            'spouse_included' => false,
+            'status' => 'approved',
+            'submitted_at' => now(),
+        ]);
+
+        foreach ([[$from, MemberUnitTransferApprovalSide::OUTGOING], [$to, MemberUnitTransferApprovalSide::INCOMING]] as [$unit, $side]) {
+            MemberUnitTransferApproval::create([
+                'member_unit_transfer_id' => $transfer->id,
+                'organization_id' => $organization->id,
+                'unit_id' => $unit->id,
+                'side' => $side,
+                'status' => MemberUnitTransferApprovalStatus::APPROVED,
+                'decided_by' => auth()->id(),
+                'decided_at' => now(),
+            ]);
+        }
+
+        $this->postJson($this->organizationUrl(
+            $organization,
+            '/api/v1/organizations/' . $organization->id . '/member-unit-transfers/' . $transfer->id . '/review',
+        ))->assertOk()
+            ->assertJsonPath('data.status', 'reviewed')
+            ->assertJsonPath('data.reviewed_by', auth()->id());
+    }
+
+    public function test_transfer_can_be_rejected_during_review_through_api(): void
+    {
+        $organization = Organization::factory()->create(['slug' => 'transfer-review-reject-' . uniqid()]);
+        $this->actAsMemberOrganizationAdmin($organization);
+        $from = Unit::factory()->create(['organization_id' => $organization->id]);
+        $to = Unit::factory()->create(['organization_id' => $organization->id]);
+        $member = Member::factory()->forUnit($from)->create(['organization_id' => $organization->id]);
+        $transfer = MemberUnitTransfer::create([
+            'organization_id' => $organization->id,
+            'member_id' => $member->id,
+            'from_unit_id' => $from->id,
+            'to_unit_id' => $to->id,
+            'spouse_included' => false,
+            'status' => 'approved',
+            'submitted_at' => now(),
+        ]);
+
+        foreach ([[$from, MemberUnitTransferApprovalSide::OUTGOING], [$to, MemberUnitTransferApprovalSide::INCOMING]] as [$unit, $side]) {
+            MemberUnitTransferApproval::create([
+                'member_unit_transfer_id' => $transfer->id,
+                'organization_id' => $organization->id,
+                'unit_id' => $unit->id,
+                'side' => $side,
+                'status' => MemberUnitTransferApprovalStatus::APPROVED,
+                'decided_by' => auth()->id(),
+                'decided_at' => now(),
+            ]);
+        }
+
+        $this->postJson($this->organizationUrl(
+            $organization,
+            '/api/v1/organizations/' . $organization->id . '/member-unit-transfers/' . $transfer->id . '/review-reject',
+        ), ['reason' => 'Supporting documents need correction.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.rejection_reason', 'Supporting documents need correction.');
+    }
+
     public function test_rejection_request_requires_a_valid_side_and_reason(): void
     {
         $organization = Organization::factory()->create(['slug' => 'transfer-reject-validation-' . uniqid()]);

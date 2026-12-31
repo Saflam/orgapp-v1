@@ -131,6 +131,18 @@ class MemberPermissionProvider implements PermissionProvider
             ],
             [
                 'module' => 'member',
+                'name' => 'Review Unit Transfers',
+                'code' => 'member.unit-transfer.review',
+                'description' => 'Review a transfer after both units approve it and authorize it to proceed to completion.',
+            ],
+            [
+                'module' => 'member',
+                'name' => 'Reject Unit Transfers During Review',
+                'code' => 'member.unit-transfer.review-reject',
+                'description' => 'Reject a unit transfer during the central review stage after both units approve it.',
+            ],
+            [
+                'module' => 'member',
                 'name' => 'Complete Unit Transfers',
                 'code' => 'member.unit-transfer.complete',
                 'description' => 'Complete an approved unit transfer within an authorized source or target unit context.',

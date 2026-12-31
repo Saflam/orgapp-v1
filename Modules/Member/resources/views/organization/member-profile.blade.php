@@ -578,7 +578,7 @@
                     @else
                         <p class="mt-1 text-sm text-amber-900">You are included in a unit transfer request from <strong>{{ $activeUnitTransfer->fromUnit?->name ?? 'Current unit' }}</strong> to <strong>{{ $activeUnitTransfer->toUnit?->name ?? 'the selected unit' }}</strong>.</p>
                     @endif
-                    <p class="mt-1 text-xs text-amber-800">Status: <strong>{{ ucfirst($activeUnitTransfer->status->value) }}</strong>
+                    <p class="mt-1 text-xs text-amber-800">Status: <strong>{{ $activeUnitTransfer->status->value === 'approved' ? 'Awaiting review' : ($activeUnitTransfer->status->value === 'reviewed' ? 'Reviewed — awaiting completion' : ucfirst($activeUnitTransfer->status->value)) }}</strong>
                         @if($activeUnitTransfer->submitted_at)<span aria-hidden="true">&middot;</span> Requested {{ $activeUnitTransfer->submitted_at->format('d M Y, h:i A') }}@endif
                     </p>
                     <p class="mt-2 text-xs font-medium text-amber-900">You cannot submit another unit transfer request until this request is completed, rejected, or cancelled.</p>

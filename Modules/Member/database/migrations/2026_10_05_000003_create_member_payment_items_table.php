@@ -22,6 +22,8 @@ return new class extends Migration {
             $table->boolean('is_active')->default(true);
             $table->unsignedInteger('reminder_days_before_due')->nullable();
             $table->unsignedInteger('reminder_days_after_due')->nullable();
+            $table->boolean('affects_membership_status')->default(false);
+            $table->unsignedInteger('grace_period_days')->nullable();
             $table->json('metadata')->nullable();
             $table->timestamps();
 

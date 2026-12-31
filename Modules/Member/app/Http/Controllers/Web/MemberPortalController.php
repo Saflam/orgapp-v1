@@ -87,6 +87,7 @@ class MemberPortalController extends Controller
                 MemberUnitTransferStatus::DRAFT->value,
                 MemberUnitTransferStatus::SUBMITTED->value,
                 MemberUnitTransferStatus::APPROVED->value,
+                MemberUnitTransferStatus::REVIEWED->value,
             ])
             ->with(['member.user', 'fromUnit', 'toUnit'])
             ->latest('submitted_at')

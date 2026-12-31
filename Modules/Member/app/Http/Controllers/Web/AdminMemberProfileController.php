@@ -69,6 +69,7 @@ class AdminMemberProfileController extends Controller
                 MemberUnitTransferStatus::DRAFT->value,
                 MemberUnitTransferStatus::SUBMITTED->value,
                 MemberUnitTransferStatus::APPROVED->value,
+                MemberUnitTransferStatus::REVIEWED->value,
             ])
             ->with(['fromUnit', 'toUnit'])
             ->latest('submitted_at')
@@ -89,6 +90,7 @@ class AdminMemberProfileController extends Controller
                 'fromUnit:id,name',
                 'toUnit:id,name',
                 'rejectedBy:id,name',
+                'reviewedBy:id,name',
                 'cancelledBy:id,name',
                 'approvals.unit:id,name',
                 'approvals.decidedBy:id,name',

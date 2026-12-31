@@ -15,6 +15,7 @@ return new class extends Migration
             $table->foreignId('event_participant_id')->constrained('event_participants')->cascadeOnDelete();
             // Store only a SHA-256 hash; the bearer token is returned once at issuance.
             $table->char('token_hash', 64)->unique();
+            $table->string('qr_artifact_path')->nullable();
             $table->string('status', 20)->default('active');
             $table->unsignedSmallInteger('capacity')->default(1);
             $table->unsignedSmallInteger('current_inside')->default(0);

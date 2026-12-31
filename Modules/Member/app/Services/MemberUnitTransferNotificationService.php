@@ -45,7 +45,7 @@ class MemberUnitTransferNotificationService
         $other = $transfer->approvals->firstWhere('side', $otherSide->value);
 
         if ($transfer->status->value === 'approved') {
-            $body = "Both units approved your transfer from {$transfer->fromUnit->name} to {$transfer->toUnit->name}. The transfer is awaiting completion.";
+            $body = "Both units approved your transfer from {$transfer->fromUnit->name} to {$transfer->toUnit->name}. The transfer is awaiting review.";
         } else {
             $otherUnit = $otherSide === MemberUnitTransferApprovalSide::OUTGOING ? $transfer->fromUnit : $transfer->toUnit;
             $body = "Your unit transfer has been approved by one unit and is awaiting a decision from {$otherUnit->name}.";
@@ -55,6 +55,32 @@ class MemberUnitTransferNotificationService
             if ($member->user !== null) {
                 $this->notify($transfer, $member->user, 'approval', 'Unit transfer approval update', $this->spouseAwareBody($transfer, $body),
                     "member-unit-transfer:{$transfer->id}:approval:{$side->value}:user:{$member->user->id}", ['side' => $side->value]);
+            }
+        }
+    }
+
+    public function reviewed(MemberUnitTransfer $transfer): void
+    {
+        $transfer->loadMissing(['organization', 'member.user', 'spouse.user', 'fromUnit', 'toUnit', 'reviewedBy']);
+        $body = "Your unit transfer from {$transfer->fromUnit->name} to {$transfer->toUnit->name} has passed the review stage and is awaiting final completion.";
+
+        foreach ($this->transferPeople($transfer) as $member) {
+            if ($member->user !== null) {
+                $this->notify($transfer, $member->user, 'reviewed', 'Unit transfer reviewed', $this->spouseAwareBody($transfer, $body),
+                    "member-unit-transfer:{$transfer->id}:reviewed:user:{$member->user->id}", ['reviewed_by' => $transfer->reviewed_by]);
+            }
+        }
+    }
+
+    public function reviewRejected(MemberUnitTransfer $transfer, string $reason): void
+    {
+        $transfer->loadMissing(['organization', 'member.user', 'spouse.user', 'fromUnit', 'toUnit']);
+        $body = "Your unit transfer request from {$transfer->fromUnit->name} to {$transfer->toUnit->name} was rejected during review. Reason: {$reason}";
+
+        foreach ($this->transferPeople($transfer) as $member) {
+            if ($member->user !== null) {
+                $this->notify($transfer, $member->user, 'rejected', 'Unit transfer rejected during review', $this->spouseAwareBody($transfer, $body),
+                    "member-unit-transfer:{$transfer->id}:review-rejected:user:{$member->user->id}", ['reason' => $reason, 'stage' => 'review']);
             }
         }
     }

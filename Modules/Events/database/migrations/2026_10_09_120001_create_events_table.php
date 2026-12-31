@@ -34,6 +34,8 @@ return new class extends Migration
             $table->string('thumbnail_image_path')->nullable();
             $table->timestamp('published_at')->nullable();
             $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('completed_at')->nullable();
+            $table->foreignId('completed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
             $table->unique(['organization_id', 'id'], 'events_org_id_unique');

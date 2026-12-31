@@ -15,6 +15,32 @@ class EmailOtpLoginPageTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_requesting_email_otp_persists_a_nested_session_challenge_for_the_verification_page(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+
+        $response = $this->post(route('login.request-otp'), [
+            'email' => $user->email,
+        ]);
+
+        $response->assertRedirect(route('login.verify.form'));
+        $this->assertNotNull(session('auth.otp_challenge_id'));
+        $this->assertSame($user->email, session('auth.otp_email'));
+
+        $this->get(route('login.verify.form'))
+            ->assertOk()
+            ->assertSee('Code expires in');
+
+        $this->assertDatabaseHas('otp_challenges', [
+            'id' => session('auth.otp_challenge_id'),
+            'user_id' => $user->id,
+            'purpose' => 'login',
+            'channel' => 'email',
+        ]);
+    }
+
     public function test_verification_page_displays_expiry_and_resend_timers(): void
     {
         Notification::fake();
